@@ -1,0 +1,131 @@
+{
+ "wake": [
+  "hey potato",
+  "hi potato",
+  "hello potato",
+  "okay potato",
+  "ok potato"
+ ],
+ "decoys": [
+  "hey tomato",
+  "hey there",
+  "hey buddy",
+  "hey google",
+  "hey siri",
+  "hello there",
+  "okay google",
+  "potato",
+  "tomato",
+  "hot potato",
+  "sweet potato",
+  "the potato",
+  "a potato"
+ ],
+ "commands": {
+  "open notepad": [
+   "open notepad",
+   "notepad kholo"
+  ],
+  "open calculator": [
+   "open calculator",
+   "calculator kholo",
+   "calculator khol do"
+  ],
+  "open youtube": [
+   "open youtube",
+   "youtube kholo",
+   "youtube khol do"
+  ],
+  "youtube search": [
+   "youtube search",
+   "search youtube",
+   "youtube search karo",
+   "youtube search kar do"
+  ],
+  "open chrome": [
+   "open chrome",
+   "chrome kholo"
+  ],
+  "scroll down": [
+   "scroll down",
+   "neeche karo"
+  ],
+  "scroll up": [
+   "scroll up",
+   "upar karo"
+  ],
+  "show numbers": [
+   "show numbers",
+   "numbers dikhao"
+  ],
+  "open settings": [
+   "open settings",
+   "settings kholo"
+  ],
+  "open file explorer": [
+   "open file explorer",
+   "open my files"
+  ],
+  "open edge": [
+   "open edge",
+   "open microsoft edge"
+  ],
+  "open word": [
+   "open word",
+   "open microsoft word"
+  ],
+  "open excel": [
+   "open excel"
+  ],
+  "open vs code": [
+   "open vs code",
+   "open visual studio code"
+  ],
+  "open whatsapp": [
+   "open whatsapp",
+   "whatsapp kholo"
+  ],
+  "open spotify": [
+   "open spotify",
+   "spotify kholo"
+  ],
+  "screenshot lo": [
+   "take a screenshot",
+   "screenshot lo"
+  ],
+  "show desktop": [
+   "show desktop",
+   "desktop dikhao"
+  ],
+  "minimize this window": [
+   "minimize this window",
+   "minimize window"
+  ],
+  "new tab": [
+   "new tab",
+   "open new tab",
+   "naya tab"
+  ],
+  "next tab": [
+   "next tab",
+   "agla tab"
+  ],
+  "go back": [
+   "go back"
+  ],
+  "help": [
+   "what can you do",
+   "help",
+   "tum kya kar sakte ho"
+  ],
+  "sleep": [
+   "go to sleep",
+   "sleep mode"
+  ],
+  "stop": [
+   "stop",
+   "stop listening",
+   "ruko"
+  ]
+ }
+}

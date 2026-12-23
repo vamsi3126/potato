@@ -1,0 +1,274 @@
+/* The Dial in every small window: cream paper and deep green by day, dark
+   green and brass by night. Loaded last, over the shared parts. A custom
+   color from Themes replaces these same names. */
+:root {
+  --ui: "Sitka Text", Georgia, serif;
+  --title: "Sitka Display", Georgia, serif;
+  --surface: var(--color-surface-solid);
+  --color-surface-solid: #1b2621;
+  --color-surface-top: var(--color-surface-solid);
+  --color-surface-bottom: var(--color-surface-solid);
+  --color-text: #f1ecdc;
+  --color-text-2: #cdcdbd;
+  --color-text-3: #a9b3a6;
+  --color-well: #121a16;
+  --color-fill: #26332c;
+  --color-fill-hover: #33423a;
+  --color-line: #35453c;
+  --color-primary: #d5b36a;
+  --color-accent: var(--color-primary);
+  --color-sky: var(--color-primary);
+  --color-ice: var(--color-primary);
+  --color-indigo: var(--color-primary);
+  --color-on-light: #1b1a10;
+  --color-on-light-2: var(--color-text-2);
+  --color-key-face: color-mix(
+    in srgb,
+    var(--color-primary) 86%,
+    var(--color-text)
+  );
+  --color-key-side: color-mix(in srgb, var(--color-primary) 55%, black);
+  --color-glow: transparent;
+  --color-ok: #8fcfa6;
+  --color-warn: #f0b36c;
+  --color-stop: #ff9a8c;
+  --color-off: #66736a;
+  --color-outline: var(--color-text-3);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --color-surface-solid: #faf7ef;
+    --color-text: #1f2d26;
+    --color-text-2: #45524a;
+    --color-text-3: #5a665c;
+    --color-well: #f2ecdd;
+    --color-fill: #ece4d1;
+    --color-fill-hover: #e0d6bf;
+    --color-line: #ddd4bf;
+    --color-primary: #1f4d3a;
+    --color-on-light: #fbf8ef;
+    --color-ok: #1f6b4a;
+    --color-warn: #8a4b06;
+    --color-stop: #a8352b;
+    --color-off: #8b9288;
+    --color-shadow: #3b2f1040;
+  }
+}
+/* The same soft corners on every system. */
+:root,
+.win {
+  --radius-window: 26px;
+  --radius-sheet: 24px;
+  --radius-card: 20px;
+  --radius-tile: 16px;
+  --radius-control: 12px;
+  --radius-small: 9px;
+  --radius-pill: 999px;
+}
+svg.i {
+  stroke-width: 1.4;
+}
+.surface {
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+h1,
+.sh,
+.head,
+.way strong,
+.paper h2,
+.say b,
+#helper b,
+#menu header b {
+  font-family: var(--title);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.sh,
+.head {
+  font-size: calc(var(--size-lead) * 1.25);
+}
+.btn.pri:hover {
+  background: var(--color-key-face);
+}
+.btn.sec {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.rnd.mic,
+.rnd.stop,
+.micbig {
+  background: var(--color-primary);
+  color: var(--color-on-light);
+}
+.rnd.mic:hover {
+  background: var(--color-key-face);
+}
+.sw::after {
+  background: var(--color-surface-solid);
+}
+.seg {
+  border-radius: var(--radius-pill);
+}
+.seg button {
+  border-radius: var(--radius-pill);
+}
+.seg button[aria-checked="true"] {
+  background: var(--color-primary);
+  color: var(--color-on-light);
+}
+#command img,
+#menu header img,
+header img,
+.sample img {
+  border-radius: 0;
+}
+
+/* Menu */
+#menu button:hover,
+#menu button:focus-visible,
+#menu button:hover span,
+#menu button:focus-visible span {
+  color: var(--color-on-light);
+}
+
+/* Setup */
+#win {
+  background: var(--surface);
+}
+#sky,
+#scrim {
+  opacity: 0;
+}
+.bright .copy h1,
+.bright .rnd.back,
+.tog {
+  color: var(--color-text);
+}
+.bright .copy .sub {
+  color: var(--color-text-2);
+}
+.bright .rnd.back {
+  background: var(--color-fill);
+}
+.bright .foot .btn.pri {
+  background: var(--color-primary);
+  color: var(--color-on-light);
+}
+.micbig.no,
+.micbig.no:hover {
+  background: var(--color-off);
+}
+.paper {
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-text);
+}
+.paper h2 {
+  border-color: var(--color-line);
+}
+.way,
+.card {
+  background: var(--color-well);
+}
+.way.big,
+.way.big > svg,
+.way.big small {
+  color: var(--color-on-light);
+}
+.way.big {
+  background: var(--color-primary);
+}
+.way em {
+  background: var(--color-on-light);
+  color: var(--color-primary);
+}
+.sum > * {
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-text);
+}
+.sum button {
+  background: var(--color-well);
+  color: var(--color-warn);
+}
+.logo {
+  border-radius: 0;
+}
+
+/* Scrolling: a slim rounded slider without arrows. It fills out under the
+   pointer. The clear border around it keeps it easy to grab. */
+::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-corner {
+  display: none;
+}
+::-webkit-scrollbar-track {
+  background: none;
+  margin: 10px 0;
+}
+::-webkit-scrollbar-thumb {
+  min-height: 48px;
+  border: 5px solid transparent;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-line)) padding-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  border-width: 3px;
+  background-color: var(--color-primary);
+}
+#settings > .seg button {
+  flex: 1;
+}
+
+/* Themes: choose a color as you would for a pen */
+.shadeBox {
+  position: relative;
+}
+.shades {
+  border-radius: var(--radius-control);
+  cursor: crosshair;
+  display: block;
+  height: 190px;
+  touch-action: none;
+  width: 100%;
+}
+/* The tip of the pen sits on the exact shade. */
+.pen {
+  filter: drop-shadow(0 1px 2px black);
+  height: 26px;
+  margin: -24px 0 0 -2px;
+  pointer-events: none;
+  position: absolute;
+  stroke: white;
+  width: 26px;
+}
+.pen .nib {
+  fill: black;
+}
+.hue {
+  appearance: none;
+  background: linear-gradient(
+    to right in hsl longer hue,
+    red,
+    red
+  );
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  display: block;
+  height: 14px;
+  margin: 12px 0;
+  width: 100%;
+}
+.hue::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--color-surface-solid);
+  border: 3px solid var(--color-text);
+  border-radius: 50%;
+  height: 22px;
+  width: 22px;
+}
