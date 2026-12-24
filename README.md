@@ -61,7 +61,3 @@ node scripts/start.js scripts/potato-check.js
 ```
 
 The second command opens Potato with a temporary profile and simulated speech.
-
-## Credits
-
-Potato is made by [vamsi3126](https://github.com/vamsi3126) and builds on earlier MIT-licensed open-source work. See [LICENSE](LICENSE), and keep it when sharing Potato.
