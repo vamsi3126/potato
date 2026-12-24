@@ -72,3 +72,17 @@ test("only a greeting or a comma marks the name in a typed request", () => {
   assert.equal(translateCommand("Hey Potato open chrome"), "open chrome");
   assert.equal(translateCommand("Potato, open chrome"), "open chrome");
 });
+
+test("the listener knows other ways to say Potato, and stays on", () => {
+  const { sounds, decoys, wake } = require("../app/wake.json");
+  assert.ok(sounds.length >= 3);
+  // Sounds use the phone set of Windows speech, or the listener can't start.
+  for (const sound of sounds) assert.match(sound, /^p( [a-z]{1,2})+$/);
+  for (const phrase of decoys) assert.ok(!wake.includes(phrase), phrase);
+  const script = require("node:fs").readFileSync(
+    require.resolve("../app/wake.ps1"),
+    "utf8",
+  );
+  assert.match(script, /RecognizeMode\]::Multiple/);
+  assert.match(script, /'AdaptationOn',0/);
+});

@@ -39,9 +39,12 @@ sky.on("mark", (s) => {
     tip.innerHTML =
       '<svg viewBox="0 0 26 30" width="26" height="30"><path d="M3 2L23 16 14 17 10 27Z" fill="#1f4d3a" stroke="white" stroke-linejoin="round" stroke-width="2"/></svg>';
     place(tip, -3, -2, 26, 30);
+    // Keep each point's own time, so the slow start and finish survive.
+    const total = s.path.at(-1).t || 1;
     tip.animate(
       s.path.map((p) => ({
         transform: "translate(" + p.x + "px," + p.y + "px)",
+        offset: Math.min(1, p.t / total),
       })),
       { duration: s.duration, fill: "forwards" },
     );

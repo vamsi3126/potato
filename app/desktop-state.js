@@ -77,6 +77,63 @@ function findWindow(list, words) {
   }
   return null;
 }
+// The model names an app for focus as often as a title. Several windows of one
+// app are not a riddle: like Alt+Tab, take the one used most recently.
+function findNamedApp(list, words, platform = process.platform) {
+  const name = String(words || "")
+    .toLowerCase()
+    .trim()
+    .replace(/^(?:the |google |microsoft )+/, "")
+    .replace(/ (?:window|app|browser)$/, "");
+  return name ? findApp(list, name, platform) : null;
+}
+// Windows only lets some programs bring a window forward, and Potato is often
+// not one of them after a spoken request. Try each way in turn, and stop as
+// soon as the window is in front or something else took the foreground.
+async function bringForward({
+  id,
+  front,
+  same,
+  ways,
+  delay = wait,
+  previous = front(),
+}) {
+  for (const way of ways) {
+    if (!same()) return false;
+    way();
+    for (let i = 0; i < 10; i++) {
+      await delay(30);
+      const now = front();
+      if (now === id) return same();
+      if (now && now !== previous) return false;
+    }
+  }
+  return false;
+}
+// The app whose taskbar button a click is aimed at, or null. The taskbar is
+// the part of the screen outside the work area.
+function taskbarButton(step, bounds, work) {
+  if (step.action !== "click" || step.x == null || !step.target || !work)
+    return null;
+  const x = bounds.x + (step.x * bounds.width) / 1000,
+    y = bounds.y + (step.y * bounds.height) / 1000;
+  if (
+    x >= work.x &&
+    x < work.x + work.width &&
+    y >= work.y &&
+    y < work.y + work.height
+  )
+    return null;
+  // "Google Chrome - 2 running windows pinned"
+  return (
+    step.target
+      .replace(/ - \d+ running windows?\b.*$/i, "")
+      .replace(/ pinned$/i, "")
+      .replace(/ (?:on|in) the taskbar$/i, "")
+      .replace(/ (?:taskbar )?(?:icon|button)$/i, "")
+      .trim() || null
+  );
+}
 // The few lines the model reads with each screenshot.
 function describe(list, max = 12) {
   if (!list.length) return "";
@@ -104,6 +161,24 @@ function windowsBackend(self) {
   const show = user.func("int ShowWindowAsync(void *, int)");
   const raise = user.func("int SetForegroundWindow(void *)");
   const switchTo = user.func("void SwitchToThisWindow(void *, int)");
+  const held = user.func("int16_t GetAsyncKeyState(int)");
+  const keyEvent = user.func(
+    "void keybd_event(uint8_t, uint8_t, uint32_t, uintptr_t)",
+  );
+  // Windows lets the Alt key change the window in front: that is how Alt+Tab
+  // works. Hold it only for the switch. The unused key 0xE8 in between stops
+  // the app from opening its menu when Alt comes back up.
+  function altSwitch(h) {
+    if ([16, 17, 18, 91, 92].some((key) => held(key) < 0)) return raise(h);
+    keyEvent(18, 0, 0, 0);
+    try {
+      keyEvent(0xe8, 0, 0, 0);
+      keyEvent(0xe8, 0, 2, 0);
+      raise(h);
+    } finally {
+      keyEvent(18, 0, 2, 0);
+    }
+  }
   const cloaked = dwm.func(
     "int DwmGetWindowAttribute(void *, uint32_t, _Out_ uint32_t *, uint32_t)",
   );
@@ -183,14 +258,14 @@ function windowsBackend(self) {
     }
     if (!current || identify(h)?.id?.toLowerCase() !== win.app) return false;
     if (current !== previous && current !== win.id) return false;
-    if (current !== win.id && !raise(h)) switchTo(h, 1);
-    for (let i = 0; i < 12; i++) {
-      await wait(60);
-      const front = activeKey();
-      if (front === win.id) return identify(h)?.id?.toLowerCase() === win.app;
-      if (front && front !== previous) return false;
-    }
-    return false;
+    if (current === win.id) return true;
+    return bringForward({
+      id: win.id,
+      front: activeKey,
+      previous,
+      same: () => identify(h)?.id?.toLowerCase() === win.app,
+      ways: [() => raise(h), () => altSwitch(h), () => switchTo(h, 1)],
+    });
   }
   return { list, focus };
 }
@@ -320,7 +395,8 @@ class Desktop {
     return findSite(await this.fresh(), url, this.platform);
   }
   async findWindow(words) {
-    return findWindow(await this.fresh(), words);
+    const list = await this.fresh();
+    return findWindow(list, words) || findNamedApp(list, words, this.platform);
   }
   async focus(win) {
     this.cache = null;
@@ -337,9 +413,12 @@ class Desktop {
 
 module.exports = {
   Desktop,
+  bringForward,
   describe,
   findApp,
+  findNamedApp,
   findSite,
   findWindow,
   tabTitle,
+  taskbarButton,
 };

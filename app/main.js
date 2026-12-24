@@ -126,7 +126,7 @@ const {
   moveTabPointer,
 } = require("./browser-tabs");
 const { checkOpened, knownWindow, matchesApp } = require("./open-check");
-const { Desktop } = require("./desktop-state");
+const { Desktop, taskbarButton } = require("./desktop-state");
 const { Journal } = require("./journal");
 // Potato's own windows are never in the list.
 const ownNames = () =>
@@ -150,6 +150,7 @@ const {
   planWindow,
   minimizeAll,
   layoutWindow,
+  windowTarget,
   apps: windowApps,
 } = require("./window-control");
 const { Layouts, layoutArea } = require("./layout");
@@ -2243,6 +2244,14 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         browserName(frontApp()?.id)
       )
         s = { action: "new_tab" };
+      // A taskbar button with several windows only opens a row of previews.
+      // Switch to the app itself instead.
+      if (!localOnly && !resolveStep && process.platform === "win32") {
+        const button = taskbarButton(s, bounds, primary().workArea);
+        const named = button && local("open " + button, config.language);
+        if (named?.action === "open" && windowTarget(named.text))
+          s = { action: "open", text: named.text, effect: s.effect };
+      }
       const a = s.action;
       if (
         process.platform === "win32" &&
@@ -2905,7 +2914,7 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
           );
         if (!(await desktop().focus(win)))
           throw Error(
-            "The window did not come to the front. Click it instead.",
+            "The window did not come to the front. Click inside it if it is visible, never its taskbar button.",
           );
         rememberAction(
           `Switched to ${win.name}${win.title && win.title !== win.name ? ": " + win.title : ""}`,
@@ -3017,6 +3026,7 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
             }).map((point) => ({
               x: point.x - bounds.x,
               y: point.y - bounds.y,
+              t: point.t,
             }));
             const duration = config.slow
               ? 440
@@ -3052,9 +3062,13 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
                 t: i * 12,
               }));
           const started = performance.now();
-          for (const point of route) {
+          for (const [i, point] of route.entries()) {
             const wait = started + point.t - performance.now();
             if (wait > 0) await delay(wait);
+            // Timers run late. Skip points that are already in the past, so
+            // the pointer keeps an even pace instead of stopping and jumping.
+            const late = performance.now() - started;
+            if (route[i + 1] && route[i + 1].t <= late) continue;
             await check();
             last = { x: point.x, y: point.y };
             await driver.move(
@@ -3168,9 +3182,7 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
       }
       if (a === "scroll") {
         const wheel =
-          process.platform === "win32" && config.slow
-            ? wheelPath(s.dy)
-            : [{ dy: s.dy }];
+          process.platform === "win32" ? wheelPath(s.dy) : [{ dy: s.dy }];
         for (const tick of wheel) {
           if (tick.delay) await delay(tick.delay);
           let point = await check();

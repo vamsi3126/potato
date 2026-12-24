@@ -18,16 +18,17 @@ async function glide(
       (slow ? 68 : 35) + Math.sqrt(d) * (slow ? 7 : 4.7),
     ),
   );
-  const frames = Math.max(1, Math.min(Math.ceil(d), Math.round(ms / 12)));
   const start = now();
-  let prev = from;
-  for (let i = 1; i <= frames; i++) {
-    const due = (ms * i) / frames;
-    if (i < frames && now() - start > due + 15) continue;
-    const pause = start + due - now();
-    if (pause > 0) await delay(pause);
-    const t = i / frames,
-      u = t * t * t * (10 + t * (-15 + 6 * t));
+  let prev = from,
+    waited = 0;
+  // Place the pointer by the clock, not by counting frames. Timers and checks
+  // run late by different amounts, and equal steps would then look jerky.
+  for (let t = 0; t < 1;) {
+    const pause = Math.min(8, Math.max(1, ms - (now() - start)));
+    await delay(pause);
+    waited += pause;
+    t = Math.min(1, Math.max(now() - start, waited) / ms);
+    const u = t * t * t * (10 + t * (-15 + 6 * t));
     const p = {
       x: Math.round(from.x + dx * u),
       y: Math.round(from.y + dy * u),

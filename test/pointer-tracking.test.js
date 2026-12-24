@@ -127,6 +127,30 @@ test("glide stays on the path, ending exactly, and checks takeover before each m
   );
   assert.equal(moves.length, 3);
 });
+test("glide keeps to the clock when timers run late", async () => {
+  let clock = 0,
+    n = 0;
+  const seen = [];
+  await glide(
+    { x: 0, y: 0 },
+    { x: 900, y: 0 },
+    {
+      now: () => clock,
+      // Windows often wakes a short timer 15 ms or more after it was asked.
+      delay: async () => void (clock += [15, 31, 16, 47][n++ % 4]),
+      check() {},
+      move: (p) => seen.push([clock, p.x]),
+    },
+  );
+  const total = 35 + Math.sqrt(900) * 4.7;
+  assert.equal(seen.at(-1)[1], 900);
+  assert.ok(seen.at(-1)[0] <= total + 47, "A late timer must not add up");
+  for (const [at, x] of seen) {
+    const t = Math.min(1, at / Math.round(total));
+    const want = 900 * t * t * t * (10 + t * (-15 + 6 * t));
+    assert.ok(Math.abs(x - want) <= 1, at + " ms");
+  }
+});
 function fixture() {
   const controller = new AbortController();
   const item = (x, id = "b") => ({

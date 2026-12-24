@@ -2,10 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   Desktop,
+  bringForward,
   describe,
   findApp,
+  findNamedApp,
   findSite,
   findWindow,
+  taskbarButton,
 } = require("../app/desktop-state");
 const { Journal } = require("../app/journal");
 const { validate } = require("../app/commands");
@@ -174,4 +177,62 @@ test("focus is a step the model can send", () => {
   validate(steps);
   assert.equal(steps[0].text, "YouTube");
   assert.throws(() => validate([{ action: "focus", effect: "none" }]));
+});
+
+test("an app name picks its most recent window instead of giving up", async () => {
+  for (const words of ["chrome", "Google Chrome", "the Chrome window"])
+    assert.equal(findNamedApp(list, words, "win32"), list[0]);
+  assert.equal(findNamedApp(list, "google", "win32"), null);
+  assert.equal(findNamedApp(list, "", "win32"), null);
+  const desktop = new Desktop({
+    platform: "win32",
+    backend: { list: () => list },
+  });
+  // Two Chrome windows are open. A title still wins over the app's name.
+  assert.equal((await desktop.findWindow("chrome")).title, list[0].title);
+  assert.equal((await desktop.findWindow("weather")).title, list[3].title);
+  assert.equal(await desktop.findWindow("excel"), null);
+});
+
+test("each way of switching is tried until the window is in front", async () => {
+  const run = async (takes, { other, gone } = {}) => {
+    let front = "before";
+    const used = [];
+    const ways = ["ask", "alt", "switch"].map((name) => () => {
+      used.push(name);
+      if (name === takes) front = "chrome";
+      if (name === other) front = "someone else";
+    });
+    const ok = await bringForward({
+      id: "chrome",
+      front: () => front,
+      same: () => !gone,
+      ways,
+      delay: async () => {},
+    });
+    return [ok, used];
+  };
+  assert.deepEqual(await run("ask"), [true, ["ask"]]);
+  assert.deepEqual(await run("alt"), [true, ["ask", "alt"]]);
+  assert.deepEqual(await run("switch"), [true, ["ask", "alt", "switch"]]);
+  assert.deepEqual(await run(), [false, ["ask", "alt", "switch"]]);
+  // Someone switched to another app: never pull the person back.
+  assert.deepEqual(await run("alt", { other: "ask" }), [false, ["ask"]]);
+  assert.deepEqual(await run("ask", { gone: true }), [false, []]);
+});
+
+test("only a click on the taskbar counts as a taskbar button", () => {
+  const bounds = { x: 0, y: 0, width: 1536, height: 864 },
+    work = { x: 0, y: 0, width: 1536, height: 816 };
+  const at = (y, target, action = "click") =>
+    taskbarButton({ action, x: 500, y, target }, bounds, work);
+  assert.equal(at(980, "Google Chrome"), "Google Chrome");
+  assert.equal(
+    at(980, "Google Chrome - 2 running windows pinned"),
+    "Google Chrome",
+  );
+  assert.equal(at(980, "Chrome icon on the taskbar"), "Chrome");
+  assert.equal(at(900, "Google Chrome"), null);
+  assert.equal(at(980, "Google Chrome", "right_click"), null);
+  assert.equal(at(980), null);
 });
