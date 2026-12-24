@@ -64,4 +64,4 @@ The second command opens Potato with a temporary profile and simulated speech.
 
 ## Credits
 
-Potato is based on [Jiwa](https://github.com/AryaBandhu/jiwa) by Aryabandhu and Yashu Developer, which is based on [Opensky](https://github.com/saadkamal/opensky) by Saad Kamal and contributors. MIT licensed; keep [LICENSE](LICENSE) when sharing it.
+Potato is made by [vamsi3126](https://github.com/vamsi3126) and builds on earlier MIT-licensed open-source work. See [LICENSE](LICENSE) for the copyright notices, and keep that file when sharing Potato.

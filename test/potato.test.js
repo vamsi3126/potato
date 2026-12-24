@@ -94,18 +94,18 @@ test("a channel opens a search for channels, and usme is not searched", () => {
     name +
     "&sp=EgIQAg%253D%253D";
   for (const phrase of [
-    "YouTube open kar do aur usme yashudeveloper channel kholo",
-    "YouTube kholo aur yashudeveloper ka channel dikhao",
-    "YouTube par yashudeveloper channel",
+    "YouTube open kar do aur usme demodeveloper channel kholo",
+    "YouTube kholo aur demodeveloper ka channel dikhao",
+    "YouTube par demodeveloper channel",
   ])
-    assert.equal(search(phrase), channels("yashudeveloper"), phrase);
+    assert.equal(search(phrase), channels("demodeveloper"), phrase);
   const u = new URL(search("YouTube kholo aur usme a&b=1 channel kholo"));
   assert.equal(u.host, "www.youtube.com");
   assert.equal(u.searchParams.get("search_query"), "a&b=1");
   // Not a channel on Google, and verbs are not searched.
   assert.equal(
-    search("Google par yashudeveloper channel"),
-    "https://www.google.com/search?q=yashudeveloper%20channel",
+    search("Google par demodeveloper channel"),
+    "https://www.google.com/search?q=demodeveloper%20channel",
   );
   for (const phrase of [
     "YouTube kholo aur usme lofi music chalao",

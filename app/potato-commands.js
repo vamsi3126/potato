@@ -111,7 +111,7 @@ function search(s, previous) {
     )
     .trim();
   if (!what || what.length > 300) return "query";
-  // "yashudeveloper channel kholo": a search for channels only, so the
+  // "demodeveloper channel kholo": a search for channels only, so the
   // channel is the first result even when its handle is spelled differently.
   const channel = yt
     ? /^(?:open )?(.+?) (?:ka |ki |का |की )?(?:channel|चैनल)$/i.exec(what)
