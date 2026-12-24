@@ -45,7 +45,12 @@ function tabCommand(input) {
       /^(?:all|sare|saare|sab|sabhi|सारे|सभी) (chrome|क्रोम|edge|firefox|brave|safari) (tabs?)$/u,
       "$1 all $2",
     )
-    .replace(/^(?:google chrome|(?:गूगल )?क्रोम) /u, "chrome ");
+    .replace(/^(?:google chrome|(?:गूगल )?क्रोम) /u, "chrome ")
+    // "the current tab in Chrome" is "Chrome's current tab".
+    .replace(
+      /^(.*\btabs?) (?:in|on|of|from) (?:the |my )?(?:google |microsoft )?(chrome|edge|firefox|brave|safari|browser)$/u,
+      "$2 $1",
+    );
   const match =
     /^(chrome|edge|brave|safari|firefox|browser) (?:(?:ka|ki|ke|mein|me|का|की|के|में) )?/u.exec(
       text,
@@ -169,18 +174,47 @@ function targets(tabs, query) {
 
 // Freeze the requested IDs, never their coordinates. If the strip changes
 // during a move, re-read before input. Never repeat an unconfirmed click.
-async function closeTabs(
+async function closeTabs(step, context) {
+  let clicked = false;
+  try {
+    return await clickClose(step, {
+      ...context,
+      click: (point) => {
+        clicked = true;
+        return context.click(point);
+      },
+    });
+  } catch (error) {
+    // The X can't be found or reached, such as in full screen or under another
+    // window. Nothing was clicked, so the browser's own key does it instead.
+    if (
+      !clicked &&
+      context.shortcut &&
+      step.text === "current" &&
+      /^(?:Show the browser tab bar|This tab has no visible|Could not verify the tab close)/.test(
+        error.message,
+      )
+    )
+      return context.shortcut();
+    error.clicked = clicked;
+    throw error;
+  }
+}
+async function clickClose(
   step,
-  { reader, check, move, click, windowClosed, progress },
+  { reader, check, move, click, windowClosed, progress, delay = wait },
 ) {
   validateTab(step);
   async function read(id, header) {
-    await check();
-    const view = await reader.read(id, header);
-    await check();
-    if (!view?.tabs?.length)
-      throw Error("Show the browser tab bar and try again.");
-    return view;
+    // A slow computer or a page that is still loading may need another look.
+    for (let i = 0; i < 4; i++) {
+      if (i) await delay(200);
+      await check();
+      const view = await reader.read(id, header);
+      await check();
+      if (view?.tabs?.length) return view;
+    }
+    throw Error("Show the browser tab bar and try again.");
   }
   let view = await read();
   const window = view.window;
@@ -216,13 +250,23 @@ async function closeTabs(
       await check();
       await click(point);
       const last = probe.tabs.length === 1;
-      for (let retry = 0; retry < 10; retry++) {
-        await wait(retry === 0 ? 65 : 90);
-        if (last && !header && windowClosed?.()) {
-          closed = true;
-          break;
+      for (let retry = 0; retry < 18; retry++) {
+        await delay(retry === 0 ? 65 : 90);
+        // The last tab takes the window with it. That is no lost window.
+        if (last && !header) {
+          for (let i = 0; i < 12 && windowClosed && !windowClosed(); i++)
+            await delay(80);
+          if (windowClosed?.()) {
+            closed = true;
+            break;
+          }
         }
-        view = await read();
+        // A busy browser may show no tab bar for a moment after the click.
+        await check();
+        const after = await reader.read();
+        await check();
+        if (!after?.tabs?.length) continue;
+        view = after;
         if (view.window !== window)
           throw Error("Browser window changed. Stopped.");
         const current = view.tabs.find((t) => t.id === tab.id);
@@ -241,7 +285,9 @@ async function closeTabs(
         }
       }
       if (header ? !selected : !closed)
-        throw Error("Check the browser for unsaved work. Click not repeated.");
+        throw Error(
+          "The tab still looks open. The browser may be asking about unsaved work. Click not repeated.",
+        );
     }
     if (!closed) throw Error("Could not verify the tab close button.");
     done++;
@@ -323,9 +369,9 @@ async function openTab({ reader, check, move, click, opened, delay = wait }) {
 async function navigateTab(
   view,
   destination,
-  { reader, check, type, enter, delay = wait },
+  { reader, check, type, enter, delay = wait, url: given },
 ) {
-  const url = require("./browser-voice").destinationURL(destination);
+  const url = given || require("./browser-voice").destinationURL(destination);
   if (!url || !url.startsWith("https://"))
     throw Error("Which site should I open?");
   const selected = view.tabs.filter((t) => t.selected);
@@ -377,12 +423,22 @@ async function navigateTab(
     )
       break;
     // Confirm a navigation transition, not completion of the requested work on that page.
-    return destination.query
+    return destination?.query
       ? "Search opened in a new tab"
       : "Site opened in a new tab";
   }
   throw Error("New tab opened, but I couldn't confirm that the page changed.");
 }
+// A tab with nothing in it yet.
+// Edge adds the profile and the number of tabs to a window's title.
+const emptyTab = (name) =>
+  /^(?:new (?:private )?tab|नया टैब|start page|about:blank|mozilla firefox)$/iu.test(
+    String(name || "")
+      .replace(/(?: [-–—] [^-–—]{1,40})? [-–—] Microsoft\W+Edge$/i, "")
+      .replace(/ [-–—] (?:Google Chrome|Brave|Mozilla Firefox)$/i, "")
+      .replace(/ and \d+ more (?:pages?|tabs?)$/i, "")
+      .trim(),
+  );
 async function moveTabPointer(from, to, check, move) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
   const frames = Math.max(1, Math.min(7, Math.ceil(distance / 100)));
@@ -398,6 +454,7 @@ async function moveTabPointer(from, to, check, move) {
 }
 module.exports = {
   navigateTab,
+  emptyTab,
   openTab,
   browserName,
   tabCommand,

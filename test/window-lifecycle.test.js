@@ -150,3 +150,39 @@ test("watchActiveWindow cleanup stops polling immediately", async () => {
   await delay(30);
   assert.equal(reads, 0);
 });
+test("on Windows the island stays in sight while Potato works", async () => {
+  const win = fakeWindow();
+  const seen = [];
+  win.setContentProtection = (on) => seen.push(on ? "unseen" : "seen");
+  win.setIgnoreMouseEvents = (on) => seen.push(on ? "through" : "solid");
+  let at = { x: 900, y: 500 },
+    acting = false;
+  const visibility = new Visibility(win, {
+    stay: true,
+    cursor: () => at,
+    acting: () => acting,
+  });
+  assert.equal(visibility.park(), true);
+  assert.ok(win.isVisible() && visibility.parked);
+  assert.deepEqual(seen, ["unseen", "through"]);
+  // Asked again before a click, nothing has to change.
+  assert.equal(visibility.park({ x: 5, y: 5 }), false);
+  // The person's pointer makes Stop clickable. Potato's own never does.
+  at = { x: 20, y: 20 };
+  await delay(200);
+  assert.equal(seen.at(-1), "solid");
+  acting = true;
+  await delay(200);
+  assert.equal(seen.at(-1), "through");
+  acting = false;
+  await delay(200);
+  assert.equal(seen.at(-1), "through");
+  visibility.restore();
+  assert.ok(win.isVisible() && !visibility.parked);
+  assert.deepEqual(seen.slice(-2), ["solid", "seen"]);
+  // Closed by hand in the meantime, it isn't brought back.
+  visibility.park();
+  win.hide();
+  visibility.restore();
+  assert.ok(!win.isVisible());
+});

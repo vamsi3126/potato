@@ -9,7 +9,9 @@ contextBridge.exposeInMainWorld("sky", {
       [
         "resize",
         "stop",
+        "mute",
         "hide",
+        "drag",
         "result",
         "audio",
         "command",
@@ -34,6 +36,7 @@ contextBridge.exposeInMainWorld("sky", {
         "checkUpdates",
         "openLink",
         "openSetup",
+        "ownerVoice",
       ].includes(name)
     )
       return ipc.invoke(name, ...args);

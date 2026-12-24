@@ -1,6 +1,22 @@
-/* The island, and the sheet that opens below it. */
+/* The island hangs from the top of the screen in two rows: Potato and what it
+   says, then the big buttons. The sheet opens below it. */
 #bar {
-  border-radius: var(--radius-window);
+  --shade: color-mix(
+    in srgb,
+    var(--color-text) 27%,
+    var(--color-surface-solid)
+  );
+  background: linear-gradient(
+      var(--shade),
+      color-mix(in srgb, var(--shade) 40%, var(--color-surface-solid))
+        calc(var(--row) + 2px),
+      var(--color-surface-solid) calc(var(--row) + 8px)
+    )
+    var(--color-surface-solid);
+  border-radius: 0 0 var(--radius-window) var(--radius-window);
+  --row: 44px;
+  --key: 34px;
+  --grow: 0px;
   isolation: isolate;
   margin: 0 auto;
   overflow: hidden;
@@ -8,95 +24,108 @@
   transition: width var(--motion-move) var(--ease-out);
   width: 240px;
 }
-/* Halo: a dark island, day and night, with a light in the theme's color that
-   runs around its edge. A dark theme color is lifted so the light shows. */
-:root {
-  --halo: var(--color-primary);
-  --night: color-mix(in srgb, var(--halo) 7%, black);
-}
 @media (prefers-color-scheme: light) {
-  :root {
-    --halo: color-mix(in srgb, var(--color-primary) 55%, white);
+  #bar {
+    --shade: color-mix(
+      in srgb,
+      var(--color-text) 16%,
+      var(--color-surface-solid)
+    );
   }
 }
-#bar:not(:has(> section:not([hidden]))),
-#barHint .surface {
-  --color-text: white;
-  --color-text-2: color-mix(in srgb, white 80%, transparent);
-  --color-text-3: color-mix(in srgb, white 66%, transparent);
-  --color-primary: var(--halo);
-  --color-ice: var(--halo);
-  --color-on-light: black;
-  --color-fill: color-mix(in srgb, white 13%, transparent);
-  --color-fill-hover: color-mix(in srgb, white 26%, transparent);
-  --color-line: color-mix(in srgb, var(--halo) 45%, transparent);
-  background: var(--night);
-  box-shadow: none;
-  color: var(--color-text);
-}
-#halo {
-  display: none;
-}
-#bar:not(:has(> section:not([hidden]))) #halo {
-  display: block;
-  inset: 0;
-  overflow: hidden;
-  position: absolute;
-  z-index: -1;
-}
-#halo::before {
-  animation: halo 6s linear infinite;
-  aspect-ratio: 1;
-  background: conic-gradient(
-    var(--color-line) 6%,
-    var(--halo) 22%,
-    white 26%,
-    var(--color-line) 30% 56%,
-    var(--halo) 72%,
-    white 76%,
-    var(--color-line) 80%
-  );
-  content: "";
-  left: 50%;
-  margin: calc(-52% - 10px) 0 0 -52%;
-  position: absolute;
-  top: 50%;
-  width: calc(104% + 20px);
-}
-/* What the light leaves dark, with a soft glow along the inside. */
-#halo::after {
-  background: var(--night);
-  border-radius: var(--radius-sheet);
-  box-shadow: inset 0 0 14px -3px var(--halo);
-  content: "";
-  inset: 2px;
-  position: absolute;
-}
-.listening #halo::before,
-.working #halo::before {
-  animation-duration: 2.6s;
-}
-@keyframes halo {
-  to {
-    transform: rotate(1turn);
-  }
+/* Dragged away from the top, it has soft corners all around. */
+#bar.loose {
+  border-radius: var(--radius-window);
 }
 #command {
+  padding: 5px 10px 10px;
+}
+#top {
   align-items: center;
   display: flex;
-  gap: 9px;
-  height: 52px;
-  padding: 0 9px 0 8px;
+  font-size: calc(var(--size-body) + var(--grow));
+  gap: 10px;
+  height: var(--row);
+}
+#actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+}
+#actions:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.big {
+  align-items: center;
+  background: var(--color-fill);
+  border-radius: var(--radius-control);
+  color: var(--color-ice);
+  display: flex;
+  flex: 1;
+  font-size: calc(var(--size-body) + var(--grow));
+  gap: 7px;
+  height: var(--key);
+  justify-content: center;
+  min-width: 0;
+  transition: background var(--motion-quick);
+  white-space: nowrap;
+}
+.big[hidden] {
+  display: none;
+}
+.big:hover {
+  background: var(--color-fill-hover);
+}
+.big.main {
+  background: var(--color-primary);
+  color: var(--color-on-light);
+}
+.big.main:hover {
+  background: var(--color-key-face);
+}
+.big svg {
+  flex: none;
+  width: calc(16px + var(--grow));
 }
 /* The living potato. */
 #face {
-  -webkit-app-region: drag;
   flex: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  #halo::before {
-    animation: none;
-  }
+#face,
+#face svg {
+  height: calc(var(--row) - 2px);
+  width: calc(var(--row) - 2px);
+}
+/* Pull the corner to change how big the island is. */
+#bar.sizing {
+  transition: none;
+}
+#grip {
+  bottom: 0;
+  cursor: nwse-resize;
+  height: 26px;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  width: 26px;
+}
+#grip[hidden] {
+  display: none;
+}
+#grip path {
+  fill: none;
+  pointer-events: stroke;
+  stroke: var(--color-text-2);
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+/* Wide enough to catch without aiming. */
+#grip .hold {
+  opacity: 0;
+  stroke-width: 13;
+}
+#grip:hover path {
+  stroke: var(--color-ice);
 }
 #prompt {
   background: none;
@@ -119,17 +148,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The voice: little blocks beside Potato that stack up as you speak. */
 #wave {
-  flex: none;
-  height: 26px;
-  width: 104px;
-}
-.rest #wave,
-.listening:not(.heard) #wave {
   flex: 1;
+  height: 34px;
+  min-width: 0;
 }
 .heard #wave {
-  width: 56px;
+  flex: none;
+  width: 62px;
 }
 .muted #words {
   color: var(--color-stop);
@@ -142,22 +169,28 @@
   margin: 0 2px;
   width: 9px;
 }
-/* The buttons sit at the end of the island. */
 #tools {
   display: flex;
   flex: none;
-  gap: 6px;
+  gap: 8px;
 }
-#tools[hidden] {
+#tools .rnd {
+  background: color-mix(in srgb, var(--color-text) 16%, transparent);
+  color: var(--color-ice);
+  height: 28px;
+  width: 28px;
+}
+#tools .rnd:hover {
+  background: color-mix(in srgb, var(--color-text) 28%, transparent);
+}
+#tools[hidden],
+#tools .rnd[hidden] {
   display: none;
 }
-.rest #words {
-  -webkit-app-region: drag;
-}
-.fold {
-  display: flex;
-  justify-content: center;
-  padding-top: 6px;
+/* The island moves from anywhere it is held, see bar.js. */
+.dragging,
+.dragging * {
+  cursor: grabbing !important;
 }
 #barHint {
   display: flex;
@@ -182,7 +215,7 @@
   font-weight: 600;
   color: var(--color-text);
   padding: 1px 6px;
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   background: var(--color-fill);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
@@ -203,10 +236,22 @@
     animation: none;
   }
 }
-#carry {
-  white-space: nowrap;
+#sheet:not([hidden]),
+#settings:not([hidden]) {
+  animation: settle 340ms var(--ease-out);
 }
-
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #sheet:not([hidden]),
+  #settings:not([hidden]) {
+    animation: none;
+  }
+}
 #sheet,
 #settings {
   overflow: auto;
@@ -238,7 +283,7 @@
 }
 .reply {
   line-height: 1.45;
-  max-height: 262px;
+  max-height: calc(262px + (var(--row) - 44px) * 4);
   overflow: auto;
   overflow-wrap: anywhere;
   user-select: text;
@@ -266,7 +311,7 @@
 .head [role="heading"]:focus {
   outline: none;
 }
-/* How big Potato's dot is. */
+/* How big Potato's dot or the island is. */
 .cursorSize {
   align-items: center;
   display: flex;

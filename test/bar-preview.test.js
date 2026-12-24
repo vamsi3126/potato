@@ -71,6 +71,7 @@ function loadBar(options = {}) {
       createElement: (tag) => element(tag),
     },
     screen: { availHeight: 900 },
+    matchMedia: () => ({ matches: false }),
     getComputedStyle: () => ({ font: "14px sans-serif" }),
     setTimeout,
     clearTimeout,
@@ -98,6 +99,7 @@ function loadBar(options = {}) {
       }
       createBufferSource() {
         const source = {
+          playbackRate: { value: 1 },
           connect() {},
           disconnect() {},
           start(when) {
@@ -212,6 +214,40 @@ test("spoken words show in the bar and never land in the typed draft", async () 
   await ui("reset");
   assert.equal(get("words").hidden, true);
   assert.equal(get("prompt").hidden, false);
+});
+
+test("Mute sits beside Stop while the microphone is on", async () => {
+  const { get, sent, ui, submit, processors } = loadBar();
+  await ui("busy", true);
+  assert.equal(get("mute").hidden, true);
+  await ui("busy", false);
+  await submit();
+  assert.equal(get("mute").hidden, true);
+  processors[0].port.onmessage({ data: new ArrayBuffer(960) });
+  assert.equal(get("mute").hidden, false);
+  assert.equal(get("mute").dataset.label, "Mute");
+  get("mute").onclick();
+  await ui("muted", true);
+  assert.equal(get("mute").dataset.label, "Unmute");
+  await ui("status", "Clicking");
+  assert.equal(get("mute").hidden, false);
+  // The options stay in reach during work, and fold up from the same place.
+  assert.equal(get("tools").hidden, false);
+  assert.equal(get("options").title, "Show options");
+  get("settings").hidden = false;
+  await ui("status", "Typing");
+  assert.equal(get("tools").hidden, false);
+  assert.equal(get("options").title, "Hide options");
+  get("settings").hidden = true;
+  await ui("status", "Clicking");
+  assert.equal(get("hideBar").hidden, true);
+  get("mute").onclick();
+  assert.deepEqual(sent.slice(1), [
+    ["mute", true],
+    ["mute", false],
+  ]);
+  await ui("reset");
+  assert.equal(get("mute").hidden, true);
 });
 
 test("a typed draft survives a voice session and submits as typed", async () => {

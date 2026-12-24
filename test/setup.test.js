@@ -283,6 +283,27 @@ test("every problem names a way forward", () => {
   assert.equal(unanswered("timeout", "pay", tr).right.act, "carry");
 });
 
+test("without a working AI Potato replies and asks to connect one", () => {
+  const { connectReply } = require("../app/trouble");
+  const none = connectReply("none", { tr });
+  assert.match(none.text, /connect your API key or choose a model/);
+  assert.equal(none.right.act, "setup:ai");
+  assert.equal(none.left.act, "dismiss");
+  for (const [id, connection, left, right] of [
+    ["key", "openai", "dismiss", "setup:key"],
+    ["offline", "gemini", "retry", "setup:ai"],
+    ["server", "custom", "retry", "setup:ai"],
+  ]) {
+    const answer = connectReply(id, { connection, tr });
+    assert.match(answer.text, /to continue/);
+    assert.doesNotMatch(answer.text, /[{]|undefined/);
+    assert.equal(answer.left.act, left);
+    assert.equal(answer.right.act, right);
+  }
+  // Every other problem keeps its own words and buttons.
+  assert.equal(connectReply("limit", { connection: "openai", tr }), undefined);
+});
+
 test("a window can only store the settings it is meant to change", () => {
   assert.equal(setOption({}, "reviewMode", "all").reviewMode, "all");
   assert.equal(setOption({ a: 1 }, "show", "dock").a, 1);

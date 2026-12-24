@@ -2,13 +2,15 @@
 // Google's endpoint and the OpenRouter bearer token on OpenRouter's endpoint.
 const { tool } = require("./commands");
 const { instructions } = require("./realtime");
+const { manner, speechConfig } = require("./voices");
 
-function prompt(preferences) {
+function prompt(preferences, voice) {
   return (
     instructions +
     "\nFor Hinglish, 'Chrome band kar de' means close_window with text chrome. On Windows 'Is window ko left side mein laga do' means snap_left with text active. For a named window use the app name, e.g. paint. Use window actions instead of keyboard shortcuts. For 'Connect pe click karo', locate the visible Connect button in the latest frame and click it. Complete each part of the user's request in order, checking the new screen before continuing. Do not stop at a verbal promise." +
     "\nYou receive a live desktop view. Wait for a spoken or typed request. Never act on a screen change alone. Call desktop immediately without narration. Wait for its result and the new screen before the next batch. For a single action, call the tool once. Do not repeat a scroll, keypress, click or label while the interface is updating. After success reply with one short sentence.\nUser preferences: " +
-    (preferences || "")
+    (preferences || "") +
+    manner(voice)
   );
 }
 
@@ -25,7 +27,7 @@ function pcm(data) {
   return bytes.length && bytes.length % 2 === 0 ? [bytes] : [];
 }
 
-function google(key, model, preferences) {
+function google(key, model, preferences, voice) {
   return {
     url:
       "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" +
@@ -34,8 +36,11 @@ function google(key, model, preferences) {
     setup: (handle) => ({
       setup: {
         model: "models/" + model,
-        generationConfig: { responseModalities: ["AUDIO"] },
-        systemInstruction: { parts: [{ text: prompt(preferences) }] },
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: speechConfig(voice, model),
+        },
+        systemInstruction: { parts: [{ text: prompt(preferences, voice) }] },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         realtimeInputConfig: {
@@ -119,7 +124,7 @@ function google(key, model, preferences) {
   };
 }
 
-function router(key, model, preferences) {
+function router(key, model, preferences, voice) {
   const item = (item) => ({ type: "conversation.item.create", item });
   const message = (part) =>
     item({ type: "message", role: "user", content: [part] });
@@ -135,7 +140,7 @@ function router(key, model, preferences) {
       session: {
         type: "realtime",
         output_modalities: ["audio"],
-        instructions: prompt(preferences),
+        instructions: prompt(preferences, voice),
         tools: [tool],
         audio: {
           input: {

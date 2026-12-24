@@ -188,7 +188,54 @@ function mediaControl(items, task) {
   const item = choose(matches, task.position, task.choices);
   if (item) return { item, satisfied: mediaName(item.name) !== goal };
 }
+// The words in front of a switch's own name, such as Edge's "Turn on Ghostery".
+const stateVerb =
+  /^(?:turn (?:on|off)|enable|disable|toggle|switch(?: on| off)?) /;
+const plainState = /^(?:on|off|enabled?|disabled?|toggle|switch)(?:$|[ ,:])/;
+const cardKind =
+  /(?: (?:chrome |edge |browser )?(?:extensions?|add-?ons?|plug-?ins?|switch|toggle|checkbox|option|button))+$/;
+const joined = (text) =>
+  labelText(String(text))
+    .replace(/^(?:the|my) /, "")
+    .replace(cardKind, "")
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(Boolean);
+// Speech writes "net mirror" for "Netmirror": only the letters count. A longer
+// title may go on after the words that were said, "Ghostery" AdBlocker.
+function titled(text, wanted, whole) {
+  const parts = joined(text);
+  if (parts.join("") === wanted) return 2;
+  if (whole || wanted.length < 4) return 0;
+  let start = "";
+  for (const part of parts) if ((start += part) === wanted) return 1;
+  return 0;
+}
+// The controls on the card with this title. Several only when it is unclear.
+function onCard(items, title, roles, name) {
+  const wanted = joined(title).join("");
+  if (wanted.length < 2) return [];
+  let best = 0,
+    found = [];
+  for (const c of items) {
+    if (!roles.includes(c.role)) continue;
+    const own = labelText(c.name);
+    if (name && own !== name) continue;
+    let score =
+      name || plainState.test(own)
+        ? 0
+        : titled(own.replace(stateVerb, ""), wanted);
+    // Another card's description may mention this name, so only a title may
+    // go on after it.
+    (c.near || []).forEach((text, i) => {
+      score = Math.max(score, titled(text, wanted, i > 0));
+    });
+    if (score > best) ((best = score), (found = []));
+    if (score && score === best) found.push(c);
+  }
+  return found;
+}
 module.exports = {
+  onCard,
   spokenControl,
   mediaControl,
   mediaName,

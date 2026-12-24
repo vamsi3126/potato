@@ -48,6 +48,8 @@ const sites = {
   meesho: ["Meesho", "https://www.meesho.com/"],
   swiggy: ["Swiggy", "https://www.swiggy.com/"],
   zomato: ["Zomato", "https://www.zomato.com/"],
+  bookmyshow: ["BookMyShow", "https://in.bookmyshow.com/"],
+  outlier: ["Outlier", "https://app.outlier.ai/"],
   irctc: ["IRCTC", "https://www.irctc.co.in/"],
   wikipedia: ["Wikipedia", "https://www.wikipedia.org/"],
   github: ["GitHub", "https://github.com/"],
@@ -96,6 +98,9 @@ const nicknames = {
   jiohotstar: "hotstar",
   "disney hotstar": "hotstar",
   "spotify web": "spotify",
+  "book my show": "bookmyshow",
+  "bookmy show": "bookmyshow",
+  "outlier ai": "outlier",
   "git hub": "github",
   stackoverflow: "stack overflow",
   "leet code": "leetcode",
@@ -243,7 +248,56 @@ function openRequest(input, platform = process.platform) {
   }
   if (web) return { kind: "visit", ...web };
 }
+// Pages inside a site that open by name, so nobody has to catch a match on a
+// banner that keeps turning: "hotstar sports", "hotstar search koffee".
+function sitePage(name) {
+  const asked =
+    /^(?:jio ?hotstar|(?:disney )?hotstar) (?:(sports?|cricket)|(?:search|find)(?: for)? (.{2,80}))$/iu.exec(
+      String(name || "").trim(),
+    );
+  if (!asked) return;
+  return asked[1]
+    ? {
+        name: "JioHotstar Sports",
+        url: "https://www.hotstar.com/in/sports",
+        page: true,
+      }
+    : {
+        name: "JioHotstar search",
+        url:
+          "https://www.hotstar.com/in/explore?search_query=" +
+          encodeURIComponent(asked[2]),
+        page: true,
+      };
+}
 // The website to use when the app itself isn't on this computer.
-const websiteFor = (name) => (name === "music" ? site("spotify") : site(name));
+const websiteFor = (name) =>
+  sitePage(name) ||
+  (process.platform === "win32"
+    ? require("./browser-tools").toolsRequest("open " + name) ||
+      require("./browser-pages").browserPage("open " + name)
+    : undefined) ||
+  (name === "music" ? site("spotify") : site(name));
 const siteNames = Object.keys(sites);
-module.exports = { openRequest, websiteFor, siteNames, plain };
+// Asked for a live match, so a recording of one is never the right click. A
+// length such as "17m" on a picture also means a recording.
+const recording =
+  /\b(?:highlights?|recap|replay|clips?|trailer|promo|short highlights|best (?:moments|partnerships)|top knocks|fall of wickets|super [46]s|interview|press conference)\b/i;
+function notLive(request, ...names) {
+  const text = String(request || "");
+  if (
+    !/\blive\b/i.test(text) ||
+    recording.test(text) ||
+    !/\b(?:match|matches|game|cricket|football|soccer|hockey|kabaddi|tennis|badminton|sports?|vs|versus|v\/s|t20i?|odi|ipl|wpl|test|hotstar|jiohotstar)\b/i.test(
+      text,
+    )
+  )
+    return false;
+  return names.some(
+    (name) =>
+      name &&
+      (recording.test(name) ||
+        (!/\blive\b/i.test(name) && /\d[ms](?![a-z])/.test(name))),
+  );
+}
+module.exports = { openRequest, websiteFor, siteNames, plain, notLive };

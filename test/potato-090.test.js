@@ -597,7 +597,7 @@ test("scroll understands mixed Hindi and English without matching negated or cha
   ])
     assert.notEqual(local(text, "auto", "win32")?.action, "scroll", text);
 });
-test("the last 200 chats survive a restart and answer questions about earlier", (t) => {
+test("the last 2,000 chats survive a restart and answer questions about earlier", (t) => {
   const { ContextMemory } = require("../app/context-memory");
   const file = path.join(temp(t), "history.enc");
   const storage = {
@@ -612,16 +612,25 @@ test("the last 200 chats survive a restart and answer questions about earlier", 
     m.init(file, storage, true);
     return m;
   };
+  // Older chats are on disk already. Saving each one here would be slow.
+  const at = Date.now() - 1e6;
+  const old = Array.from({ length: 1990 }, (_, i) => ({
+    question: i === 100 ? "How do I prune a rose bush?" : "Old fact " + i,
+    answer: i === 100 ? "Cut above a bud in spring" : "Birds fly",
+    at: at + i,
+  }));
+  fs.writeFileSync(file, storage.encryptString(JSON.stringify(old)));
   const first = open();
+  assert.equal(first.chats().length, 1990);
   first.record(
     "Which laptop is best for Java code?",
     "The one with 16 GB.",
     "reply",
   );
   first.record("My bank password is hunter2", "Noted", "reply");
-  for (let i = 0; i < 210; i++) {
+  for (let i = 0; i < 60; i++) {
     first.record("Fact number " + i + " on birds", "Birds fly", "reply");
-    if (i === 60)
+    if (i === 20)
       first.record(
         "Write Java code to sort a list",
         "Use Collections.sort",
@@ -629,8 +638,12 @@ test("the last 200 chats survive a restart and answer questions about earlier", 
       );
   }
   const again = open();
-  assert.equal(again.chats().length, 200);
-  assert.equal(again.chats().at(-1).question, "Fact number 209 on birds");
+  assert.equal(again.chats().length, 2000);
+  assert.equal(again.chats().at(-1).question, "Fact number 59 on birds");
+  assert.match(
+    again.describe("What did we discuss earlier about my rose bush?"),
+    /above a bud/,
+  );
   assert.ok(!fs.readFileSync(file).toString().includes("birds"), "encrypted");
   assert.ok(!JSON.stringify(again.chats()).includes("hunter2"));
   const told = again.describe(

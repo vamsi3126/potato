@@ -10,13 +10,15 @@ const { question } = require("./question");
 
 // Compare the same patch of the proposed and current view. This catches a
 // moving target even when the app offers no usable accessibility metadata.
-function region(frame, step, marker) {
+// `close` looks only at the row that will be clicked.
+function region(frame, step, marker, close = false) {
   const image = nativeImage.createFromDataURL(frame);
   const { width, height } = image.getSize();
   if (!width || !height) throw Error("Cannot check the current screen.");
   if (!step.action.includes("click")) return image;
-  const w = Math.min(240, width),
-    h = Math.min(108, height);
+  // "box" is the inside of one seat or cell, without its neighbours.
+  const w = Math.min(close === "box" ? 14 : close ? 120 : 240, width),
+    h = Math.min(close === "box" ? 14 : close ? 32 : 108, height);
   const x = Math.min(
     width - w,
     Math.max(0, Math.round((step.x * width) / 1000 - w / 2)),
@@ -34,12 +36,12 @@ function region(frame, step, marker) {
 // The captured screen includes our own mouse pointer. `ignore` lists the
 // pointer's area in each picture, as {left, top, right, bottom} from 0 to
 // 1000, so moving onto a target never looks like the target changing.
-function patchMatches(old, current, step, ignore = []) {
+function patchMatches(old, current, step, ignore = [], close = false) {
   if (!old || !current) return false;
   if (old === current) return !nativeImage.createFromDataURL(old).isEmpty();
   const origin = {};
-  const a = region(old, step, origin),
-    b = region(current, step);
+  const a = region(old, step, origin, close),
+    b = region(current, step, undefined, close);
   const size = a.getSize(),
     other = b.getSize();
   if (size.width !== other.width || size.height !== other.height) return false;
@@ -64,7 +66,9 @@ function patchMatches(old, current, step, ignore = []) {
     boxes.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom);
   // Ignore small JPEG fluctuations and a blinking caret, not a new button.
   let different = 0;
-  const limit = Math.min(320, Math.ceil((first.length / 4) * 0.003));
+  const limit = close
+    ? 40
+    : Math.min(320, Math.ceil((first.length / 4) * 0.003));
   for (let i = 0; i < first.length; i += 4) {
     if (
       Math.abs(first[i] - second[i]) +

@@ -80,6 +80,8 @@ const latin = {
     "submit",
     "tweet",
     "invite",
+    "unsubscribe",
+    "report (?:spam|phishing)",
     "enviar",
     "publicar",
     "compartir",
@@ -100,6 +102,16 @@ const latin = {
     "wyślij",
     "bhej(?:o|en)",
     "sajha",
+    // Changes on GitHub and in an editor's source control reach other people.
+    "(?:commit|propose|sync) changes",
+    "commit (?:and|&) (?:push|sync)",
+    "push(?: origin| to .*| commits?)?$",
+    "create (?:draft )?(?:pull request|repository|release)",
+  ],
+  run: [
+    "run (?:(?:python|active|current) )?(?:file|code|script|task|build task|workflow|selection)(?: .*)?",
+    "run without debugging",
+    "start debugging",
   ],
   move: ["move", "rename", "new folder with selection", "replace"],
   agree: [
@@ -133,7 +145,7 @@ const patterns = Object.entries(latin).map(([kind, words]) => [
 ]);
 // These look expensive but only open a page or sort a list.
 const harmless =
-  /^(?:orders|order (?:by|history)|posts$|bookings$|payments?$|shared|move (?:up|down))/i;
+  /^(?:commit changes(?:\.{3}|…)$|orders|order (?:by|history)|posts$|bookings$|payments?$|shared|move (?:up|down))/i;
 function named(name) {
   if (!name || harmless.test(name)) return null;
   for (const [kind, pattern] of patterns)

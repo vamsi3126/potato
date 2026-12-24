@@ -12,6 +12,8 @@ const {
   dictationFor,
 } = require("./potato-commands");
 const theme = require("./theme");
+const { toPcm } = require("./voice-id");
+const otherVoice = "Ignored a voice that didn’t sound like you";
 function chrome() {
   for (const key of ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]) {
     const root = process.env[key];
@@ -32,6 +34,8 @@ function chrome() {
 // page opens in the default browser, as it does on Linux.
 async function openPage(url, platform = process.platform) {
   if (platform === "win32") {
+    // An empty tab in front is used up before another one is opened.
+    if (await openPage.reuse?.(url).catch(() => false)) return "Chrome";
     await new Promise((resolve, reject) => {
       const child = spawn(chrome(), ["--new-tab", url], {
         stdio: "ignore",
@@ -55,6 +59,17 @@ async function openPage(url, platform = process.platform) {
   await shell.openExternal(url);
   return "your browser";
 }
+// Accounts the person signs in to in the browser. Potato works in them on
+// screen and holds no password or token for any of them.
+const accounts = {
+  gmail: "https://mail.google.com/",
+  calendar: "https://calendar.google.com/",
+  drive: "https://drive.google.com/",
+  outlook: "https://outlook.live.com/mail/",
+  github: "https://github.com/login",
+  whatsapp: "https://web.whatsapp.com/",
+  linkedin: "https://www.linkedin.com/",
+};
 // PowerShell can't read scripts inside the app archive. They ship unpacked.
 const script = (name) =>
   path
@@ -96,7 +111,12 @@ function start(adapter) {
     // A spoken request gets a spoken answer.
     aloud = false,
     idle,
-    pending = false;
+    pending = false,
+    // Reading the lines that teach Potato the owner's voice, then the trial
+    // “Hey Potato” at the end: "starting", "ready", "again" or "done".
+    teaching = false,
+    trial = null;
+  const { owner } = adapter;
   const state = () => ({
     ...adapter.state(),
     ...theme.state(),
@@ -105,21 +125,24 @@ function start(adapter) {
     // Hey Potato, dictation and spoken replies use Windows speech.
     windows,
     lab: windows && fs.existsSync(labPython),
+    owner: owner ? { ...owner.state(), trial } : null,
   });
   const wantedWake = (now) =>
-    wakeMode
-      ? wakeMode === "live" && now.direct
-        ? "live"
-        : "local"
-      : windows &&
-          now.barVisible &&
-          now.voiceEnabled &&
-          !now.settingUp &&
-          !resting
-        ? now.direct
+    teaching
+      ? null
+      : wakeMode
+        ? wakeMode === "live" && now.direct
           ? "live"
           : "local"
-        : null;
+        : windows &&
+            now.barVisible &&
+            now.voiceEnabled &&
+            !now.settingUp &&
+            !resting
+          ? now.direct
+            ? "live"
+            : "local"
+          : null;
   function tellBar() {
     if (told === wakeState) return;
     told = wakeState;
@@ -142,6 +165,68 @@ function start(adapter) {
       listener = null;
     }
   }
+  // The last step of learning a voice uses the real listener.
+  async function tryVoice(line, clip, child) {
+    if (line === "READY") {
+      trial = "ready";
+      return notify("sync");
+    }
+    if (trial === "done" || !/^(?:HEARD|UNSURE) \w+ potato\b/.test(line))
+      return;
+    const ok = await owner.confirm(clip).catch(() => false);
+    if (listener !== child || !trial) return;
+    trial = ok ? "done" : "again";
+    if (ok) disableWake();
+    notify("sync");
+  }
+  function endTeaching() {
+    owner?.cancel();
+    if (trial) disableWake();
+    teaching = false;
+    trial = null;
+  }
+  async function teach({ do: step, audio } = {}) {
+    if (!owner?.supported) return "Voice matching isn’t available here.";
+    if (step === "end") {
+      endTeaching();
+      return state();
+    }
+    // Losing the window must never leave the microphone path half set up.
+    if (!w.isFocused()) return "Bring Potato to the front first.";
+    if (step === "begin") {
+      if (adapter.state().active || occupied())
+        return "Stop the current task first.";
+      endTeaching();
+      disableWake();
+      teaching = true;
+      owner.begin();
+    } else if (step === "line" && teaching) {
+      const bytes = audio instanceof Uint8Array ? audio : null;
+      if (!bytes || bytes.length > 16000 * 2 * 15) return "Start again.";
+      const problem = await owner.learn(toPcm(Buffer.from(bytes)), 16000);
+      if (problem) return { problem };
+    } else if (step === "try" && teaching && owner.enrolled) {
+      trial = "starting";
+      disableWake();
+      enableWake(false);
+    } else if (step === "skip") {
+      endTeaching();
+      owner.skip();
+    } else if (step === "on" || step === "off") {
+      if (adapter.state().active || occupied())
+        return "Stop the current task first.";
+      owner.set(step === "on");
+      // The listener starts again with or without the sound of each phrase.
+      disableWake();
+    } else if (step === "forget") {
+      if (adapter.state().active || occupied())
+        return "Stop the current task first.";
+      owner.forget();
+      disableWake();
+    }
+    notify("sync");
+    return state();
+  }
   function enableWake(cloud) {
     cloudWake = cloud;
     // The island shows this itself, so no card pops up each time.
@@ -159,6 +244,7 @@ function start(adapter) {
         "Bypass",
         "-File",
         script("wake.ps1"),
+        ...(trial || owner?.on ? ["-Audio"] : []),
       ],
       {
         env: { SystemRoot, APPDATA, LOCALAPPDATA, USERPROFILE, TEMP, PATH },
@@ -167,10 +253,11 @@ function start(adapter) {
       },
     ));
     wakeState = "starting";
-    tell("Starting local speech recognition");
+    if (!trial) tell("Starting local speech recognition");
     const failed = () => {
       if (listener === child) {
         disableWake();
+        if (trial) trial = "failed";
         // Try again after a passing fault, but never loop on a broken setup.
         if (++misfires >= 3) {
           wakeMode = null;
@@ -186,8 +273,21 @@ function start(adapter) {
     child.on("exit", failed);
     require("node:readline")
       .createInterface({ input: child.stdout })
-      .on("line", async (line) => {
+      .on("line", async (raw) => {
         if (listener !== child) return;
+        const [line, clip] = raw.split("\t");
+        if (trial) return tryVoice(line, clip, child);
+        if (line !== "READY" && owner?.on) {
+          // A little easier for Stop, so a hurried one still works.
+          const slack = /\bstop$/.test(line) ? 0.1 : 0;
+          const mine = await owner.hears(clip, slack);
+          if (listener !== child) return;
+          if (!mine) {
+            // Only listed under Activity. Potato doesn't answer strangers.
+            if (/ potato\b/.test(line)) notify("ignored", otherVoice);
+            return;
+          }
+        }
         const standby = () => {
           wakeState = cloud ? "armed" : "standby";
           tell(
@@ -352,6 +452,10 @@ function start(adapter) {
         "Bypass",
         "-File",
         script("speak.ps1"),
+        ...Object.entries(adapter.speech?.() || {}).flatMap(([key, value]) => [
+          "-" + key,
+          value,
+        ]),
       ],
       {
         env: { SystemRoot, APPDATA, LOCALAPPDATA, USERPROFILE, TEMP, PATH },
@@ -459,6 +563,7 @@ function start(adapter) {
   const watch = setInterval(() => {
     if (w.isDestroyed()) return;
     adapter.stopKey?.();
+    if (trial) return;
     const now = adapter.state();
     // The island steps aside for a moment while Potato takes a picture.
     away = now.barVisible ? 0 : away + 1;
@@ -519,6 +624,7 @@ function start(adapter) {
         "Bypass",
         "-File",
         script("dictate.ps1"),
+        ...(owner?.on ? ["-Audio"] : []),
       ],
       {
         env: { SystemRoot, APPDATA, LOCALAPPDATA, USERPROFILE, TEMP, PATH },
@@ -573,7 +679,14 @@ function start(adapter) {
         else if (s === "READY" && run) notify("wake", "What should I do?");
         else if (s === "READY")
           notify("dictating", "Listening locally • one English command");
-        if (s.startsWith("TEXT ")) end(s.slice(5));
+        if (!s.startsWith("TEXT ")) return;
+        const [text, clip] = s.slice(5).split("\t");
+        if (!owner?.on) return end(text);
+        owner.hears(clip).then((mine) => {
+          if (dictation !== p) return;
+          if (mine) end(text);
+          else notify("ignored", otherVoice);
+        });
       });
     p.on("exit", () => end());
     p.on("error", () => end());
@@ -700,6 +813,24 @@ function start(adapter) {
     )
       return;
     if (op === "state") return state();
+    if (op === "owner") {
+      try {
+        return await teach(data);
+      } catch (error) {
+        return error.message;
+      }
+    }
+    if (op === "account") {
+      // The page only names an account. It never supplies an address.
+      if (typeof data !== "string" || !Object.hasOwn(accounts, data)) return;
+      if (openingPage || adapter.state().active)
+        return "Finish the current task first.";
+      const where = await openPage(accounts[data]).catch(() => null);
+      if (!where)
+        return "The page couldn’t open. Check that Chrome is installed.";
+      notify("done", "Opened in " + where + ". Sign in there if it asks.");
+      return state();
+    }
     if (op === "chats") return adapter.chats();
     if (op === "clearChats") return adapter.clearChats();
     if (windows && w.isFocused() && ["micPrivacy", "micSound"].includes(op)) {
@@ -803,6 +934,7 @@ function start(adapter) {
       adapter.queueFollowUp(data)
     )
       return;
+    if (teaching) return "Finish teaching Potato your voice first.";
     if (openingPage || lab || dictation || pending || adapter.state().active)
       return "Stop the current task first.";
     if (op === "send") aloud = false;
@@ -920,6 +1052,7 @@ function start(adapter) {
 module.exports = {
   start,
   openPage,
+  accounts,
   translateCommand,
   search,
   splitCommand,

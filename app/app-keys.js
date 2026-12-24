@@ -89,6 +89,19 @@ const table = [
   ],
   ["new browser window", { ...all(browsers, "ctrl+n"), find: 1 }],
   [
+    "new window|another window|open a new window",
+    { ...all([...browsers, "files"], "ctrl+n"), vscode: "ctrl+shift+n" },
+  ],
+  ["stop loading|stop loading the page|stop the page", all(browsers, "esc")],
+  [
+    "browser task manager",
+    { chrome: "shift+esc", edge: "shift+esc", brave: "shift+esc" },
+  ],
+  [
+    "full page screenshot|full page capture",
+    { edge: "ctrl+shift+s", firefox: "ctrl+shift+s" },
+  ],
+  [
     "duplicate tab|duplicate this tab|duplicate the tab",
     { ...all(browsers, "ctrl+l alt+enter"), edge: "ctrl+shift+k" },
   ],
@@ -538,6 +551,7 @@ const codes = {
   alt: 18,
   meta: 91,
   enter: 13,
+  esc: 27,
   tab: 9,
   space: 32,
   delete: 46,

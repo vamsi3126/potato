@@ -161,10 +161,10 @@ test("published prototype styles match the original color, size and corner budge
 // existing counts separately from the archived prototype. New files get zero.
 test("Potato styles gain no raw colors, text sizes or corners", () => {
   const allowed = {
-    "bar.css": 3,
-    "brand.css": 29,
+    "bar.css": 2,
+    "brand.css": 26,
     "island.css": 19,
-    "potato.css": 29,
+    "potato.css": 27,
     "label.css": 3,
     "pulse.css": 22,
     "controls/review.css": 25,

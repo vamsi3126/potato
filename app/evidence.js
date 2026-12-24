@@ -3,6 +3,14 @@ const { hit, labelText } = require("./controls/map");
 const { mediaName } = require("./controls/spoken");
 const { named } = require("./controls/cost");
 
+// Money, messages and deletions. An unclear result must end the task, because
+// trying again could do it twice. Anything else can be looked at and corrected.
+const grave = (step) =>
+  ["send", "pay", "delete"].includes(step.effect) ||
+  (step.action.includes("click") &&
+    /^(?:send|pay|delete|publish|purchase|buy|transfer)\b/i.test(
+      step.target || "",
+    ));
 // Per utterance only. Keep neither clipboard contents nor the user's text.
 class Attempts {
   constructor() {
@@ -10,7 +18,12 @@ class Attempts {
   }
   clear() {
     this.sent = new Set();
+    // Typing, running code and submitting a form may be needed again after
+    // something else was done in between, such as correcting a field.
+    this.recent = new Set();
     this.unknown = false;
+    this.grave = false;
+    this.released = 0;
   }
   claim(step) {
     if (this.unknown)
@@ -29,6 +42,8 @@ class Attempts {
         "new_tab",
         "minimize_all",
         "record",
+        "console",
+        "create_image",
       ].includes(a) &&
       !(
         a.includes("click") &&
@@ -37,8 +52,10 @@ class Attempts {
         )
       ) &&
       !["send", "pay", "delete", "agree", "run"].includes(step.effect)
-    )
+    ) {
+      if (a.includes("click") || a === "press") this.recent.clear();
       return false;
+    }
     const key = createHash("sha256")
       .update(
         JSON.stringify([
@@ -49,13 +66,32 @@ class Attempts {
         ]),
       )
       .digest("hex");
-    if (this.sent.has(key)) {
-      this.unknown = true;
+    const serious = grave(step);
+    const repeatable =
+      !serious &&
+      (a === "type" || a === "press" || a === "console" || a.includes("click"));
+    if (this.sent.has(key) || this.recent.has(key)) {
+      // A tab that was closed already is no mystery, only not done twice.
+      if (!repeatable && a !== "close_tab" && a !== "create_image")
+        this.unknown = true;
       throw Error(
         "Duplicate action blocked. Check the first result before asking again.",
       );
     }
-    this.sent.add(key);
+    if (repeatable) {
+      this.recent.clear();
+      this.recent.add(key);
+    } else this.sent.add(key);
+    if (serious) this.grave = true;
+    this.last = key;
+    return true;
+  }
+  // The step that was just claimed sent nothing, so it may be tried again.
+  // Twice in a request at most, so a failing step never goes round in circles.
+  release() {
+    if ((this.released = (this.released || 0) + 1) > 2) return false;
+    this.sent.delete(this.last);
+    this.recent.delete(this.last);
     return true;
   }
 }
@@ -79,9 +115,14 @@ function expectation(step, observation, items) {
     step.effect === "send" ||
     (step.action === "click" && named(step.target || "") === "send")
   ) {
+    const button = step.action === "click" && hit(items, step.x, step.y);
     return {
       kind: "submission",
       window: items[0]?.target?.window,
+      button:
+        button && named(button.name) === "send"
+          ? button.target.control.id
+          : undefined,
       old: items.map((c) => c.target.control.id),
     };
   }
@@ -229,7 +270,7 @@ function proves(goal, items) {
       same.some(
         (c) =>
           !goal.old.includes(c.target.control.id) &&
-          /^(?:message sent|email sent|view sent message|संदेश भेजा गया)[.!]?$/iu.test(
+          /^(?:message sent|email sent|view sent message|view message|संदेश भेजा गया)[.!]?$/iu.test(
             c.name,
           ),
       )
@@ -239,7 +280,11 @@ function proves(goal, items) {
       (c) =>
         c.target?.control?.id === goal.id &&
         c.role === goal.role &&
-        c.name === goal.name &&
+        // Chrome's switch is called "On" or "Off", after its own state.
+        (c.name === goal.name ||
+          [c.name, goal.name].every((name) =>
+            /^(?:on|off|enabled|disabled|turn (?:on|off))\b/i.test(name),
+          )) &&
         c.target.control.selected === goal.desired,
     );
   if (goal.kind === "video")
@@ -278,6 +323,22 @@ async function verifyGoal(goal, guard, oldWindow, signal) {
   }
   return false;
 }
+// Mail sites often show "Message sent" as plain text, which is not listed here.
+// The message window closing after Send is a result worth looking at, but it
+// proves nothing by itself.
+async function sendClosed(goal, guard, oldWindow, signal) {
+  if (goal.kind !== "submission" || !goal.button || !goal.window) return false;
+  const items = await guard.map();
+  signal.throwIfAborted();
+  return (
+    items.length > 0 &&
+    (!oldWindow || guard.activeWindow() === oldWindow) &&
+    items.every(
+      (c) =>
+        c.target.window === goal.window && c.target.control.id !== goal.button,
+    )
+  );
+}
 class Progress {
   constructor(steps, start = 0) {
     this.steps = steps;
@@ -313,5 +374,6 @@ module.exports = {
   semantic,
   proves,
   verifyGoal,
+  sendClosed,
   buttonRenamed,
 };

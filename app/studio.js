@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { move } = require("./download");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { local, declinedAction } = require("./commands");
@@ -219,7 +220,7 @@ class Studio {
       const temp = this.file + ".tmp";
       const bytes = this.storage.encryptString(JSON.stringify(this.data));
       fs.writeFileSync(temp, bytes, { mode: 0o600 });
-      fs.renameSync(temp, this.file);
+      move(temp, this.file);
     } catch {
       this.storageError = true;
       this.persist = false;

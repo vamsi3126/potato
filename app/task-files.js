@@ -84,6 +84,20 @@ class TaskFiles {
     await fs.writeFile(file, bytes, { mode: 0o600, flag: "wx", signal });
     return this.remember(file, signal);
   }
+  // A picture Potato made. It never replaces a file that is there already.
+  async keep(bytes, name, type, signal) {
+    this.current = null;
+    const dir = path.join(this.folder("pictures"), "Potato");
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(
+      dir,
+      name + "-" + randomUUID().slice(0, 6) + "." + type,
+    );
+    signal.throwIfAborted();
+    await fs.writeFile(file, bytes, { mode: 0o600, flag: "wx", signal });
+    await this.remember(file, signal);
+    return file;
+  }
   async select(name, pick, signal) {
     this.current = null;
     validateFile({ action: "select_file", text: name });

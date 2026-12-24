@@ -52,7 +52,53 @@ const allowed = new Set([
   "scroll",
   "save_screenshot",
 ]);
+const extensionIn =
+  /^(.+ (?:extension|add-?on)) (?:in|on|from) (?:the |my )?((?:google )?chrome|(?:microsoft )?edge|brave|(?:mozilla )?firefox)(?: browser)?$/u;
+// More ways to say it, only for an extension: "Chrome band karo" closes Chrome.
+function extensionToggle(text) {
+  const first =
+    /^(?:switch|turn) (on|off) (?:the |my )?(.+ (?:extension|add-?on)(?: (?:in|on|from) .+)?)$/u.exec(
+      text,
+    ) ||
+    /^(?:switch|turn) (?:the |my )?(.+ (?:extension|add-?on)) (on|off)$/u.exec(
+      text,
+    );
+  if (first) {
+    const on = /^(?:on|off)$/.test(first[1]) ? first[1] : first[2];
+    return [text, "turn " + on, first[1] === on ? first[2] : first[1]];
+  }
+  const last =
+    /^(.+ (?:extension|add-?on)) (?:ko )?(band|chalu|chaalu|बंद|चालू) (?:kar do|karo|kar de|करो|कर दो)$/u.exec(
+      text,
+    );
+  if (last)
+    return [
+      text,
+      /^(?:band|बंद)$/.test(last[2]) ? "turn off" : "turn on",
+      last[1],
+    ];
+}
+// "Open Netmirror details", "open the details of Netmirror extension".
+function cardButton(text) {
+  const match =
+    /^(?:open|show|click|click on) (?:the )?details (?:of|for|on) (?:the )?(.+)$/u.exec(
+      text,
+    ) ||
+    /^(?:open|show|click|click on) (?:the )?(.+ (?:extension|add-?on)) details$/u.exec(
+      text,
+    );
+  if (match && !join.test(text) && match[1].length <= 64)
+    return {
+      kind: "target",
+      gesture: "click",
+      label: match[1] + " details",
+      card: match[1],
+      button: "details",
+    };
+}
 function specific(text, platform) {
+  const card = cardButton(text);
+  if (card) return card;
   const video =
     /^(?:play (?:the )?(\S+) video|(\S+) video (?:chalao|chala do|play karo))$/u.exec(
       text,
@@ -71,13 +117,16 @@ function specific(text, platform) {
       };
   }
   const toggle =
-    /^(?:(turn on|turn off|enable|disable) (?:the )?(.+?)|(.+?) (?:ko )?(on|off) (?:kar do|karo|कर दो))$/u.exec(
+    /^(?:(turn on|turn off|enable|disable) (?:the |my )?(.+?)|(.+?) (?:ko )?(on|off) (?:kar do|karo|कर दो))$/u.exec(
       text,
-    );
+    ) || extensionToggle(text);
   if (toggle && !join.test(text)) {
-    const label = (toggle[2] || toggle[3]).replace(/ (?:switch|checkbox)$/, "");
+    let label = (toggle[2] || toggle[3]).replace(/ (?:switch|checkbox)$/, "");
+    const inside = extensionIn.exec(label);
+    if (inside) label = inside[1];
     if (label.length <= 64)
       return {
+        ...(inside && { browser: inside[2].split(" ").at(-1) }),
         kind: "target",
         gesture: "click",
         label,
@@ -140,6 +189,13 @@ function planRequest(input, platform = process.platform) {
     /^(?:type|write|dictate|likho|लिखो) |["“”\n]/u.test(text)
   )
     return;
+  // "Open Chrome and go to settings" means Chrome's settings, not Windows'.
+  if (platform === "win32" && /(?: and | then | aur |, )/.test(text)) {
+    const page =
+      require("./browser-tools").toolsRequest(text) ||
+      require("./browser-pages").browserPage(text);
+    if (page) return page;
+  }
   const scope = tabContext(text);
   const tab = scope && tabTask(text, platform, scope);
   if (tab) return tab;
@@ -266,6 +322,9 @@ function heading(task) {
     return "Arrange " + task.slots.map((s) => s.site || s.app).join(", ");
   return task.kind.replaceAll("_", " ");
 }
+// A named control that wasn't found, with nothing clicked. The AI can still see
+// the page, so it goes on from there.
+const unresolved = "I couldn't verify that control. Which button should I use?";
 function uncertain(message) {
   return (
     !message ||
@@ -290,4 +349,10 @@ function resumable(task) {
       task.step.text !== "active")
   );
 }
-module.exports = { planRequest, heading, uncertain, resumable };
+module.exports = {
+  unresolved,
+  planRequest,
+  heading,
+  uncertain,
+  resumable,
+};

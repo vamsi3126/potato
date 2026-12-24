@@ -47,7 +47,20 @@ module.exports = async ({
   );
   if (buildTool)
     throw Error("Unexpected build dependency in app: " + buildTool);
+  // The native voice engine reads these outside the archive.
+  if (electronPlatformName === "win32")
+    for (const file of [
+      "assets/voice/speaker.onnx",
+      "node_modules/sherpa-onnx-win-x64/sherpa-onnx.node",
+      "node_modules/sherpa-onnx-win-x64/onnxruntime.dll",
+    ])
+      if (!existsSync(join(root, "app.asar.unpacked", file)))
+        throw Error("Missing voice matching file: " + file);
   for (const file of [
+    "/app/voice-id.js",
+    "/app/voice-worker.js",
+    "/app/owner-gate.js",
+    "/app/voice-setup.js",
     "/app/audio.js",
     "/app/mic-input.js",
     "/app/mic-check.js",

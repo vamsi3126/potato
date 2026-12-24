@@ -92,6 +92,8 @@ function wheelCommand(text) {
 function browserControl(text) {
   const volume = require("./volume").volumeRequest(text);
   if (volume) return volume;
+  const video = require("./player").videoRequest(text);
+  if (video) return video;
   const phrase = text
     .replace(/^(?:can you |could you |would you |please )/, "")
     .replace(/(?:वीडियो|विडियो|वीडिओ)/gu, "video")

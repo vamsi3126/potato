@@ -4,6 +4,7 @@ const {
   spokenControl,
   mediaControl,
   choose,
+  onCard,
   verifyChoices,
 } = require("./controls/spoken");
 const { semantic } = require("./evidence");
@@ -83,7 +84,8 @@ async function identify(guard, task, step, check, smart, note, expected) {
       throw Error("The active window changed.");
   };
   // Wait briefly for a just-opened menu or page to populate its controls.
-  for (let pass = 0; pass < 2; pass++) {
+  const passes = task.desired != null || task.card ? 5 : 2;
+  for (let pass = 0; pass < passes; pass++) {
     same();
     const frame = await guard.read();
     await check();
@@ -111,13 +113,15 @@ async function identify(guard, task, step, check, smart, note, expected) {
         };
       }
     } else if (task.desired != null || task.alias) {
-      const matches = items.filter(
+      let matches = items.filter(
         (c) =>
           (task.alias
             ? ["button", "menuitem"]
             : ["switch", "checkbox"]
           ).includes(c.role) && labelText(c.name) === task.label,
       );
+      if (!matches.length && !task.alias)
+        matches = onCard(items, task.label, ["switch", "checkbox"]);
       const item = choose(matches, task.position, task.choices);
       if (item && hit(items, item.x, item.y) === item) {
         const state = item.target.control.selected;
@@ -161,7 +165,14 @@ async function identify(guard, task, step, check, smart, note, expected) {
     } else {
       const item = task.anchor
         ? hoveredControl(items, task.anchor, await check())
-        : spokenControl(items, task, smart);
+        : (spokenControl(items, task, smart) ??
+          // "Details of Netmirror": the button on that card.
+          (task.card &&
+            choose(
+              onCard(items, task.card, ["button"], task.button),
+              task.position,
+              task.choices,
+            )));
       if (task.anchor) {
         same();
         if (!(await guard.access.run("matches", item.target)))
@@ -224,8 +235,8 @@ async function identify(guard, task, step, check, smart, note, expected) {
         return { ...step, ...point, visualOnly: true };
       }
     }
-    if (!pass) {
-      await guard.delay(165);
+    if (pass < passes - 1) {
+      await guard.delay(pass ? 300 : 165);
       await check();
     }
   }

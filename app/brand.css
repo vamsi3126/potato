@@ -1,26 +1,26 @@
-/* The Dial in every small window: cream paper and deep green by day, dark
-   green and brass by night. Loaded last, over the shared parts. A custom
-   color from Themes replaces these same names. */
+/* Every small window: white by day and black by night, with a soft gray
+   shade. Loaded last, over the shared parts. theme.js replaces the green with
+   the color the person picks. */
 :root {
   --ui: "Sitka Text", Georgia, serif;
   --title: "Sitka Display", Georgia, serif;
   --surface: var(--color-surface-solid);
-  --color-surface-solid: #1b2621;
+  --color-surface-solid: black;
   --color-surface-top: var(--color-surface-solid);
   --color-surface-bottom: var(--color-surface-solid);
-  --color-text: #f1ecdc;
-  --color-text-2: #cdcdbd;
-  --color-text-3: #a9b3a6;
-  --color-well: #121a16;
-  --color-fill: #26332c;
-  --color-fill-hover: #33423a;
-  --color-line: #35453c;
-  --color-primary: #d5b36a;
+  --color-text: white;
+  --color-text-2: #cfcfcf;
+  --color-text-3: #a8a8a8;
+  --color-well: #1a1a1a;
+  --color-fill: #262626;
+  --color-fill-hover: #363636;
+  --color-line: #3a3a3a;
+  --color-primary: #35c98a;
   --color-accent: var(--color-primary);
   --color-sky: var(--color-primary);
   --color-ice: var(--color-primary);
   --color-indigo: var(--color-primary);
-  --color-on-light: #1b1a10;
+  --color-on-light: #04251a;
   --color-on-light-2: var(--color-text-2);
   --color-key-face: color-mix(
     in srgb,
@@ -32,27 +32,27 @@
   --color-ok: #8fcfa6;
   --color-warn: #f0b36c;
   --color-stop: #ff9a8c;
-  --color-off: #66736a;
+  --color-off: #6b6b6b;
   --color-outline: var(--color-text-3);
 }
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --color-surface-solid: #faf7ef;
-    --color-text: #1f2d26;
-    --color-text-2: #45524a;
-    --color-text-3: #5a665c;
-    --color-well: #f2ecdd;
-    --color-fill: #ece4d1;
-    --color-fill-hover: #e0d6bf;
-    --color-line: #ddd4bf;
-    --color-primary: #1f4d3a;
-    --color-on-light: #fbf8ef;
+    --color-surface-solid: white;
+    --color-text: #161616;
+    --color-text-2: #454545;
+    --color-text-3: #5c5c5c;
+    --color-well: #f2f2f2;
+    --color-fill: #e4e4e4;
+    --color-fill-hover: #d6d6d6;
+    --color-line: #d2d2d2;
+    --color-primary: #35c98a;
+    --color-on-light: #04251a;
     --color-ok: #1f6b4a;
     --color-warn: #8a4b06;
     --color-stop: #a8352b;
-    --color-off: #8b9288;
-    --color-shadow: #3b2f1040;
+    --color-off: #8c8c8c;
+    --color-shadow: #00000040;
   }
 }
 /* The same soft corners on every system. */

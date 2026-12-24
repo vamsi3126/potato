@@ -11,7 +11,10 @@
   </head>
   <body>
     <header>
+      <div class="name">
+      <button id="back" type="button" title="Back (Alt + Left)" aria-label="Back" hidden><i data-icon="back"></i></button>
       <strong><svg class="face" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C22 2 27 7 28.500 13.500C30 21 26.500 30 17.500 30C8 30 2.500 25 3.500 17C4.200 9 8.500 2 16 2ZM12 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM20.500 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM11 20.500q5.200 5.500 10.500 0l-1.200-1.200q-4 4-8.100 0Z" /></svg>Potato</strong>
+      </div>
       <nav>
         <button data-tab="home" class="selected"><i data-icon="home"></i>Home</button>
         <button data-tab="voice"><i data-icon="mic"></i>Voice</button>
@@ -104,6 +107,22 @@
             <p id="modeInfo"></p>
           </div>
           <div class="act"><button class="primary" data-start>Enable “Hey Potato”</button></div>
+        </article>
+        <article id="ownerCard" hidden>
+          <i data-icon="shield"></i>
+          <div>
+            <h3><label for="ownerOnly">Only my voice</label></h3>
+            <p id="ownerInfo" role="status"></p>
+            <p>
+              Your voiceprint is encrypted on this PC. This isn’t a lock: a
+              recording of you, or a very similar voice, could still get through.
+            </p>
+            <div class="buttons">
+              <button id="ownerTeach">Teach Potato your voice</button>
+              <button id="ownerForget" hidden>Delete my voiceprint</button>
+            </div>
+          </div>
+          <div class="act"><input type="checkbox" id="ownerOnly" /></div>
         </article>
         <article>
           <i data-icon="mic"></i>
@@ -240,6 +259,28 @@
           </div>
           <div class="act"><button data-op="server">Connect server</button></div>
         </article>
+        <h2>Your accounts</h2>
+        <article id="accountsCard">
+          <i data-icon="link"></i>
+          <div>
+            <h3>Email, calendar, files and code</h3>
+            <p>
+              Open each one and sign in yourself, once, in Chrome. Then ask Potato
+              to check your email, add an event or change a file. It works on your
+              screen and asks before it sends anything, unless you chose Allow always.
+            </p>
+            <div class="buttons">
+              <button data-account="gmail">Gmail</button>
+              <button data-account="calendar">Google Calendar</button>
+              <button data-account="drive">Google Drive</button>
+              <button data-account="outlook">Outlook</button>
+              <button data-account="github">GitHub</button>
+              <button data-account="whatsapp">WhatsApp</button>
+              <button data-account="linkedin">LinkedIn</button>
+            </div>
+            <small>Potato never sees your passwords. While it works, your AI provider sees what is on the screen, including open emails.</small>
+          </div>
+        </article>
         <h2>Manage your keys</h2>
         <article id="keysCard">
           <i data-icon="key"></i>
@@ -289,7 +330,7 @@
             <h3>Conversation memory</h3>
             <label class="line"><input type="checkbox" id="rememberChats" /> Remember after restart</label>
             <p>
-              Potato keeps your last 200 requests and replies, encrypted on this
+              Potato keeps your last 2,000 requests and replies, encrypted on this
               device. See them in Activity. Switched off, it clears them and keeps
               new ones for 30 minutes only. Anything that looks like a password or
               a card number is never kept.
@@ -391,7 +432,7 @@
       </section>
       <section hidden id="history">
         <h1>Activity</h1>
-        <p>Your last 200 chats, kept encrypted on this device.</p>
+        <p>Your last 2,000 chats, kept encrypted on this device.</p>
         <button data-op="demo" id="demo" hidden>Test Freefall offline</button>
         <button id="clear">Clear</button>
         <div id="chats"></div>
@@ -414,9 +455,21 @@
       <button id="cancel">Cancel</button>
       <button class="primary" id="allow">Enable microphone</button>
     </dialog>
+    <dialog id="teach" aria-labelledby="teachTitle">
+      <ol id="teachDots"></ol>
+      <h2 id="teachTitle"></h2>
+      <p id="teachLine" hidden></p>
+      <p id="teachText" role="status"></p>
+      <meter id="teachLevel" min="0" max="100" value="0" hidden aria-label="Microphone level"></meter>
+      <div class="buttons">
+        <button id="teachLater"></button>
+        <button class="primary" id="teachNext"></button>
+      </div>
+    </dialog>
     <div id="toast" hidden role="status"></div>
     <script src="mic-input.js"></script>
     <script src="mic-check.js"></script>
     <script src="potato-view.js"></script>
+    <script src="voice-setup.js"></script>
   </body>
 </html>

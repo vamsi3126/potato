@@ -3,13 +3,10 @@ const input = $("prompt");
 const panel = $("bar");
 const wave = new Wave($("wave"));
 const potato = new LivingPotato($("face"));
-$("typing").append(draw("pencil"));
-$("options").append(draw("down"));
-$("go").append(draw("mic"));
-$("stop").append(draw("stop"));
 $("hideBar").append(draw("close"));
 $("hideBar").onclick = () => sky.send("hide");
 const barHint = $("barHint");
+const grip = $("grip");
 let hintTimer;
 
 let prefs,
@@ -44,28 +41,66 @@ video.muted = true;
 // Grow it before the bar grows and shrink it after, or the edges are cut off.
 let size = { width: 240, height: 42 }, // The window opens this small.
   shrink;
+// How big the island is while it rests, and whether that is being changed.
+let resting = { width: 300, height: 101 },
+  grown = 0,
+  sizing = false,
+  // Settings shows the island itself above its sliders.
+  measuring = false,
+  sizingTimer;
+function setIsland({ width, height }) {
+  resting = { width, height };
+  // Potato's row and the buttons share the height. Words grow with both.
+  const more = (height - 101) / 2;
+  grown = Math.max(0, Math.min(more / 5, (width - 300) / 20));
+  panel.style.setProperty("--row", 44 + more + "px");
+  panel.style.setProperty("--key", 34 + more + "px");
+  panel.style.setProperty("--grow", grown + "px");
+}
+// Follow the hand at once, without the usual motion.
+function sizeTo(width, height) {
+  const within = (value, { least, most }) =>
+    Math.round(Math.min(most, Math.max(least, value)));
+  const limits = prefs.islandSizes;
+  sizing = true;
+  panel.classList.add("sizing");
+  clearTimeout(sizingTimer);
+  sizingTimer = setTimeout(sized, 600);
+  setIsland({
+    width: within(width, limits.width),
+    height: within(height, limits.height),
+  });
+  fit();
+}
+function sized() {
+  clearTimeout(sizingTimer);
+  sizing = false;
+  panel.classList.remove("sizing");
+}
+function saveIsland() {
+  sized();
+  return sky.invoke("set", "island", resting).then(applyPrefs);
+}
 const measure = document.createElement("canvas").getContext("2d");
 function boxOpen() {
   return !!input.value || (box ?? prefs?.platform !== "win32");
 }
 function wantedWidth() {
-  if (!$("sheet").hidden || !$("settings").hidden) return 352;
-  if (mode === "idle" && (!hint || input.value)) return boxOpen() ? 430 : 336;
-  if (mode === "listening" && !said && !muted) return 290;
+  if (measuring) return resting.width;
+  if (!$("sheet").hidden || !$("settings").hidden)
+    return Math.max(352, resting.width);
+  if (mode === "idle" && (!hint || input.value))
+    return boxOpen() ? Math.max(380, resting.width) : resting.width;
   const style = getComputedStyle(input);
   measure.font = style.font || style.fontSize + " sans-serif";
-  const extra = {
-    idle: 250,
-    listening: 210,
-    paused: 118 + $("carry").offsetWidth,
-  };
-  return Math.min(
-    440,
-    Math.max(
-      220,
-      Math.ceil(measure.measureText(said || hint).width) + (extra[mode] || 148),
-    ),
+  // Everything beside the words: Potato, the round buttons, the blocks.
+  const extra =
+    ({ idle: 158, listening: 233, paused: 90 }[mode] || (voice ? 165 : 125)) +
+    (resting.height - 101) / 2;
+  const words = Math.ceil(
+    measure.measureText(said || hint).width * (1 + grown / 15),
   );
+  return Math.max(resting.width, Math.min(440, words + extra));
 }
 function resize(width, height) {
   if (width === size.width && height === size.height) return;
@@ -99,12 +134,57 @@ function fit() {
   clearTimeout(shrink);
   shrink = setTimeout(() => resize(width, drawn()), 430);
 }
-new ResizeObserver(fit).observe(panel);
+// The options, a reply or a page unrolls from the island and rolls back up.
+// The window already has its full size, so nothing is cut off on the way.
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const roll = { duration: 340, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+let tall = 0,
+  rolling;
+function unroll() {
+  if (rolling) return;
+  if (sizing) return void (tall = panel.offsetHeight);
+  const before = tall;
+  tall = panel.offsetHeight;
+  const more = tall - before;
+  // A line more or less, as in a growing answer, isn't worth a motion.
+  if (!before || !tall || Math.abs(more) < 24 || calm.matches) return;
+  if (more > 0) {
+    const round = getComputedStyle(panel).borderRadius;
+    panel.animate(
+      [
+        { clipPath: `inset(0 0 ${more}px 0 round ${round})` },
+        { clipPath: `inset(0 0 0 0 round ${round})` },
+      ],
+      roll,
+    );
+    return;
+  }
+  rolling = panel.animate(
+    [{ height: before + "px" }, { height: tall + "px" }],
+    { ...roll, duration: 260 },
+  );
+  rolling.onfinish = () => {
+    rolling = undefined;
+    unroll();
+  };
+}
+// Something opened while the island was still rolling up.
+function openAgain() {
+  if (!rolling || ($("sheet").hidden && $("settings").hidden)) return;
+  tall = panel.offsetHeight;
+  rolling.onfinish = null;
+  rolling.cancel();
+  rolling = undefined;
+}
+new ResizeObserver(() => {
+  unroll();
+  fit();
+}).observe(panel);
 // Long pages scroll inside the sheet, so the bar stays in reach.
 function setRoom() {
   const room = Math.max(160, (screen.availHeight || 800) - 24);
   $("settings").style.maxHeight = room + "px";
-  $("sheet").style.maxHeight = room - 84 + "px";
+  $("sheet").style.maxHeight = room - 140 + "px";
 }
 setRoom();
 
@@ -120,7 +200,14 @@ function face() {
 function announce(text) {
   if ($("live").textContent !== text) $("live").textContent = text;
 }
+// A big button: its picture and its word.
+function label(id, picture, text) {
+  if ($(id).dataset.label === text) return;
+  $(id).dataset.label = text;
+  $(id).replaceChildren(draw(picture), h("span", null, tr(text)));
+}
 function refresh() {
+  openAgain();
   const typed = !!input.value.trim();
   const idle = mode === "idle";
   const running = voice || busy || ["listening", "working"].includes(mode);
@@ -138,30 +225,47 @@ function refresh() {
       ? tr("Ask a follow-up…")
       : hint || tr("Ask Potato…");
   $("words").hidden =
-    (idle && !(rest && hint)) || (mode === "listening" && !said && !quiet);
+    (idle && !rest) || (mode === "listening" && !said && !quiet);
   $("words").textContent = quiet
     ? tr("Muted · Tap Space to unmute")
     : rest
-      ? hint
+      ? hint || tr("How can I help?")
       : said;
   panel.classList.toggle("working", busy || mode === "working");
-  // The island has no words at rest. Its potato says how to begin.
+  // Its potato says how to begin.
   $("face").title =
     rest && ["standby", "armed", "awake"].includes(wake)
       ? tr("Say “Hey Potato”")
       : "Potato";
   $("rec").hidden = !recording;
-  $("wave").hidden = !(rest && !hint) && (mode !== "listening" || quiet);
+  const hearing = mode === "listening";
+  $("wave").hidden = !hearing || quiet;
+  // The corner can be pulled while nothing is open below the island.
+  grip.hidden =
+    !prefs?.islandSizes ||
+    !rest ||
+    running ||
+    !(measuring || ($("settings").hidden && $("sheet").hidden));
+  // The options open over listening and work without ending either.
+  // Open, the same button at the same place folds them up again.
+  const opened = !$("settings").hidden;
   $("tools").hidden =
-    !idle || running || !!prefs?.wayland || !$("settings").hidden;
-  for (const [id, text] of [
-    ["typing", tr(rest ? "Show text box" : "Hide text box")],
-    ["options", tr("Show options")],
-  ]) {
-    $(id).title = text;
-    $(id).setAttribute("aria-label", text);
+    !!prefs?.wayland ||
+    !(opened || (idle && !running) || hearing || (voice && mode === "working"));
+  // Hiding the island ends everything, so it isn't offered during work.
+  $("hideBar").hidden = mode === "working";
+  const fold = opened ? "up" : "down";
+  if ($("options").dataset.fold !== fold) {
+    $("options").dataset.fold = fold;
+    $("options").replaceChildren(draw(fold));
   }
-  $("typing").hidden = typed || prefs?.platform !== "win32";
+  $("options").title = tr(opened ? "Hide options" : "Show options");
+  $("options").setAttribute("aria-label", $("options").title);
+  $("options").setAttribute("aria-expanded", String(opened));
+  const open = idle && !rest;
+  label("typing", open ? "close" : "pencil", open ? "Hide text box" : "Type");
+  $("typing").hidden =
+    typed || prefs?.platform !== "win32" || !((idle && !running) || hearing);
   $("carry").hidden = mode !== "paused";
   $("mark").hidden = !["working", "done"].includes(mode);
   $("mark").className = "st " + (mode === "done" ? "ok" : "go");
@@ -172,17 +276,14 @@ function refresh() {
     running || recording || ["paused", "done"].includes(mode)
       ? true
       : voiceOff && !typed;
-  $("go").classList.toggle("mic", !typed);
-  $("go").classList.toggle("stop", typed);
-  $("go").replaceChildren(draw(typed ? "send" : "mic"));
-  $("go").title = tr(typed ? "Send" : "Start listening");
-  $("go").setAttribute("aria-label", $("go").title);
+  label("go", typed ? "send" : "mic", typed ? "Send" : "Speak");
+  label("stop", "stop", "Stop");
+  // Only once the microphone is really on.
+  $("mute").hidden = !(voice && audioReady && running);
+  label("mute", muted ? "micOff" : "mic", muted ? "Unmute" : "Mute");
   face();
   if (mode === "listening" && !quiet) wave.start();
-  else {
-    wave.stop();
-    if (!$("wave").hidden) requestAnimationFrame(() => wave.calm());
-  }
+  else wave.stop();
   if (!idle || running || typed || !$("settings").hidden || !$("sheet").hidden)
     shortcutHint(null);
   fit();
@@ -252,8 +353,11 @@ function reply(text) {
 }
 // Keep the scroll container and unchanged paragraphs while the answer grows.
 // Replacing the sheet on each update drops keyboard focus and text selection.
-function showReply(text) {
+function showReply(text, left, right) {
   const next = reply(text);
+  if (left || right) next.classList.add("sp2");
+  if (left || right || $("sheet").querySelector(".reply ~ *"))
+    return openSheet("reply", next, sheetButtons(left, right));
   const current = document.querySelector("#sheet .reply");
   if (!current) return openSheet("reply", next);
   const top = current.scrollTop;
@@ -271,11 +375,8 @@ function showReply(text) {
   current.scrollTop = top;
   refresh();
 }
-// A problem or a decision. The main process sends the words and names the
-// action behind each button. Nothing here can approve anything.
-function notice({ title, text, left, right, progress }) {
-  mode = "idle";
-  said = "";
+// The buttons under a problem, or under a reply that needs something first.
+function sheetButtons(left, right) {
   const button = (kind, b) =>
     btn(kind, b.label, () => {
       closeSheet();
@@ -285,13 +386,20 @@ function notice({ title, text, left, right, progress }) {
       else sky.send("next", b.act);
     });
   const buttons = [left && button("sec", left), right && button("pri", right)];
+  return (left || right) && two(...buttons.filter(Boolean));
+}
+// A problem or a decision. The main process sends the words and names the
+// action behind each button. Nothing here can approve anything.
+function notice({ title, text, left, right, progress }) {
+  mode = "idle";
+  said = "";
   openSheet(
     "notice",
     h("b.sh", null, title),
     h("p.sp2", { dir: "auto" }, text),
     progress !== undefined &&
       h(".prog", null, h("i", { style: `width:${progress}%` })),
-    (left || right) && two(...buttons.filter(Boolean)),
+    sheetButtons(left, right),
   );
   announce(title + ". " + text);
 }
@@ -315,7 +423,7 @@ function fail(e) {
     right: { label: tr("OK"), act: "dismiss" },
   });
 }
-function finish({ kind, text, notice: problem }) {
+function finish({ kind, text, left, right, notice: problem }) {
   clearTimeout(startErrorTimer);
   if (kind === "notice") return notice(problem);
   if (kind === "paused") return show("paused", text);
@@ -330,7 +438,7 @@ function finish({ kind, text, notice: problem }) {
   }
   if (kind === "reply") {
     show(voice ? "listening" : "idle");
-    showReply(text);
+    showReply(text, left, right);
     return announce(text);
   }
   show("done", text);
@@ -340,7 +448,8 @@ function finish({ kind, text, notice: problem }) {
 }
 
 $("typing").onclick = () => {
-  box = !boxOpen();
+  if (voice) sky.send("stop");
+  box = !!voice || !boxOpen();
   refresh();
   if (box) input.focus();
 };
@@ -365,6 +474,7 @@ function releaseDisplay() {
 // the context rate. Only the microphone source is wired into the worklet.
 const replySources = new Set();
 let nextReply = 0,
+  tempo = 1,
   ears;
 // What is being heard right now shapes Potato's mouth, frame by frame.
 function lips() {
@@ -415,6 +525,7 @@ function playReply(bytes) {
     samples[i] = pcm.getInt16(i * 2, true) / 32768;
   const source = context.createBufferSource();
   source.buffer = buffer;
+  source.playbackRate.value = tempo;
   lips();
   source.connect(ears);
   source.onended = () => {
@@ -424,7 +535,7 @@ function playReply(bytes) {
   replySources.add(source);
   const start = Math.max(context.currentTime + 0.025, nextReply);
   source.start(start);
-  nextReply = start + buffer.duration;
+  nextReply = start + buffer.duration / tempo;
 }
 function reset() {
   stopReplyAudio();
@@ -443,6 +554,7 @@ async function startVoice(automatic) {
   const v = version;
   const session = await sky.invoke("voice", automatic);
   if (v !== version || !session) return;
+  tempo = session.tempo || 1;
   voice = true;
   show("working", tr("Starting voice…"));
   let mic;
@@ -571,6 +683,7 @@ async function beginVoice(automatic = false) {
   }
 }
 $("stop").onclick = () => sky.send("stop");
+$("mute").onclick = () => sky.send("mute", !muted);
 $("carry").onclick = () => sky.send("next", "carry");
 // With the island in front, starting to type opens the text box.
 function startTyping(e) {
@@ -593,6 +706,62 @@ document.onkeydown = (e) => {
     refresh();
   } else if (mode === "idle") sky.send("hide");
 };
+// Hold the island anywhere and move it, also by a button. A press that stays
+// in place is still a click. Text, sliders and the color field keep their own.
+const holds = "input, textarea, select, .reply, .shades";
+let held;
+// The island keeps its middle, so it grows on both sides as the corner moves.
+grip.onpointerdown = (e) => {
+  if (e.button) return;
+  e.stopPropagation();
+  grip.setPointerCapture(e.pointerId);
+  const from = { x: e.screenX, y: e.screenY, ...resting };
+  grip.onpointermove = (to) =>
+    sizeTo(
+      from.width + (to.screenX - from.x) * 2,
+      from.height + to.screenY - from.y,
+    );
+  grip.onlostpointercapture = () => {
+    grip.onpointermove = grip.onlostpointercapture = null;
+    if (resting.width !== from.width || resting.height !== from.height)
+      saveIsland().catch(fail);
+  };
+};
+panel.onpointerdown = (e) => {
+  held = undefined;
+  if (e.button || e.target.closest(holds)) return;
+  // A press on the scroll bar of a page scrolls it.
+  if (e.offsetX > e.target.clientWidth && e.target.clientWidth) return;
+  held = { x: e.screenX, y: e.screenY };
+};
+panel.onpointermove = (e) => {
+  if (!held || held.moving) return;
+  if (!(e.buttons & 1)) return (held = undefined);
+  if (Math.hypot(e.screenX - held.x, e.screenY - held.y) < 5) return;
+  panel.setPointerCapture(e.pointerId);
+  panel.classList.add("dragging");
+  sky.send("drag", { x: e.screenX - held.x, y: e.screenY - held.y });
+  held.moving = true;
+};
+panel.onpointerup = () => {
+  if (!held?.moving) held = undefined;
+};
+panel.onlostpointercapture = () => {
+  if (!held?.moving) return;
+  panel.classList.remove("dragging");
+  sky.send("drag");
+  // Letting go is not a click on what was held.
+  setTimeout(() => (held = undefined));
+};
+panel.addEventListener?.(
+  "click",
+  (e) => {
+    if (!held?.moving) return;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  true,
+);
 function capture() {
   if (opening) return opening;
   const v = displayVersion;
@@ -684,6 +853,9 @@ function record(seconds) {
 }
 sky.on("ui", async (name, data) => {
   switch (name) {
+    case "hang":
+      panel.classList.toggle("loose", !data);
+      break;
     case "barHint":
       shortcutHint(data);
       break;
@@ -768,6 +940,19 @@ sky.on("ui", async (name, data) => {
         refresh();
       }
       break;
+    case "ignored": {
+      // Words Potato kept from the AI. Say so where the person is looking.
+      if (!voice || mode !== "listening" || said || muted) break;
+      const note = (said = tr("I didn’t recognize your voice"));
+      announce(note);
+      refresh();
+      setTimeout(() => {
+        if (mode !== "listening" || said !== note) return;
+        said = "";
+        refresh();
+      }, 2500);
+      break;
+    }
     case "record":
       record(data);
       break;

@@ -3,6 +3,7 @@ const { splitCommand } = require("./potato-commands");
 const { shortcut } = require("./shortcuts");
 const { tabCommand, validateTab } = require("./browser-tabs");
 const { windowsApps, isWindowsApp } = require("./windows-apps");
+const { profileRequest } = require("./chrome-profiles");
 const windows = require("./window-control");
 const { fileActions, validateFile } = require("./task-files");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
@@ -92,6 +93,7 @@ const aliases = {
   सेटिंग्स: "settings",
   finder: "files",
   "file explorer": "files",
+  "file manager": "files",
   "system settings": "settings",
   "system preferences": "settings",
   "photo booth": "camera",
@@ -290,6 +292,8 @@ function local(input, language, platform = process.platform) {
     )
   )
     return { action: "save_screenshot" };
+  const profile = platform === "win32" && profileRequest(text);
+  if (profile) return { action: "open", text: "chrome", profile };
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
   const open =
     /^open (?:up )?(?:(?:my|the) )?([\p{L}\p{M}\d .()+&_-]+?)(?: (app|folder))?$/u.exec(
@@ -469,8 +473,12 @@ const actions = [
   "record",
   "wait",
   "recall",
+  "console",
+  "create_image",
+  "files",
 ];
 const { effects } = require("./controls/cost");
+const { ops: fileOps } = require("./files");
 const number = { type: "number", minimum: 0, maximum: 1000 };
 const maxSteps = 8;
 const tool = {
@@ -497,7 +505,7 @@ const tool = {
             text: {
               type: "string",
               description:
-                "For recall give the topic of the earlier chat in a few words. For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. Open also takes a website by name, such as youtube, gmail, whatsapp, instagram, netflix, amazon, github and other well-known ones. Never type their address or click through a browser to get there. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (" +
+                "For recall give the topic of the earlier chat in a few words. For files give the exact name shown in the folder, with folder or file after it when two items share a name, several names on separate lines, or selected. For create_image describe the whole picture, or with edit only the change. For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. Open also takes a website by name, such as youtube, gmail, whatsapp, instagram, netflix, amazon, github and other well-known ones. Never type their address or click through a browser to get there. For a page of a browser itself use open with the browser and the page, such as chrome extensions, edge settings, firefox settings, chrome privacy settings, edge passwords, chrome downloads settings or brave history. For developer tools open chrome inspect, chrome console, edge network panel and so on. To run a command in the Console of the browser in front use the console action with the exact JavaScript on one line as text. It opens the Console itself, so never click, type or press Enter for it. Windows settings is another thing. For a match or other live sport on JioHotstar open hotstar sports. For a show or film there open hotstar search and its title. To open Chrome in a certain profile use chrome profile 1 for the first one, or chrome profile and its name. If the user did not say which profile, send just chrome and never pick one. Potato asks. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (" +
                 Object.keys(windows.apps).join(", ") +
                 "). For save_screenshot omit text or use desktop, documents, downloads, pictures or choose. For select_file give a basename or omit it for a picker. For gmail_compose provide one email address. Omit text for attach_file. Otherwise literal typing, label, shortcut or app name: " +
                 appNames.join(", "),
@@ -514,6 +522,21 @@ const tool = {
             seconds: {
               type: "number",
               description: "Recording length, 1–15 seconds",
+            },
+            op: {
+              type: "string",
+              enum: fileOps,
+              description: "Only for files: what to do with the item.",
+            },
+            to: {
+              type: "string",
+              description:
+                "Only for files. rename: the new name. copy and move: a folder in the same window, or desktop, downloads, documents, pictures, music, videos or parent.",
+            },
+            edit: {
+              type: "boolean",
+              description:
+                "Only for create_image: true to change the picture you made last.",
             },
             effect: {
               type: "string",
@@ -556,10 +579,35 @@ function validate(steps) {
       s.text = target;
     }
     if (
-      ["open", "type", "press", "label"].includes(a) &&
+      ["open", "type", "press", "label", "console", "create_image"].includes(
+        a,
+      ) &&
       (typeof s.text !== "string" || !s.text || s.text.length > 5000)
     )
       throw Error("Invalid text");
+    if (a === "console") {
+      if (/[\r\n]/.test(s.text.trim()))
+        throw Error("Write the console command on one line");
+      s.text = s.text.trim();
+      s.effect = "run";
+    }
+    if (a === "files") {
+      if (steps.length > 1) throw Error("Use files alone");
+      if (!fileOps.includes(s.op))
+        throw Error("For files give op: " + fileOps.join(", "));
+      if (s.op !== "list" && (typeof s.text !== "string" || !s.text.trim()))
+        throw Error("Name the file or folder in text");
+      if (["rename", "copy", "move"].includes(s.op) && !s.to)
+        throw Error("Say in to what it becomes or where it goes");
+      s.text = String(s.text ?? "").slice(0, 5000);
+      s.to = String(s.to ?? "").slice(0, 260);
+      if (s.op === "delete") s.effect = "delete";
+      else if (["move", "rename"].includes(s.op)) s.effect = "move";
+    }
+    if (a === "create_image") {
+      if (steps.length > 1) throw Error("Use create_image alone");
+      s.edit = s.edit === true;
+    }
     if (a === "recall") {
       if (steps.length > 1) throw Error("Use recall alone");
       s.text = String(s.text ?? "").slice(0, 200);
@@ -588,7 +636,15 @@ function validate(steps) {
       if (!words) throw Error("Invalid window name");
       s.text = words;
     }
+    if (a !== "open") delete s.profile;
     if (a === "open") {
+      const profile =
+        process.platform === "win32" &&
+        (s.profile || profileRequest(s.text, true));
+      if (profile) {
+        s.text = "chrome";
+        s.profile = String(profile).slice(0, 60);
+      } else delete s.profile;
       const name = appName(s.text);
       if (
         !appNames.includes(name) &&

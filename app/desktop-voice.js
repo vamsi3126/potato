@@ -4,6 +4,7 @@ const { appName, declinedAction, local } = require("./commands");
 const { windowTarget } = require("./window-control");
 const { openRequest } = require("./open-request");
 const { keysRequest } = require("./app-keys");
+const { selfMove } = require("./self-move");
 const { tabWords, wheelCommand, browserControl } = require("./browser-voice");
 
 function clean(input) {
@@ -351,6 +352,8 @@ function desktopRequest(input, platform = process.platform) {
     /[\r\n]/u.test(input.trim())
   )
     return;
+  const self = !declinedAction(clean(input)) && selfMove(input);
+  if (self) return self;
   const layout = layoutRequest(input, platform);
   if (layout) return layout;
   const text = clean(input);
@@ -361,6 +364,10 @@ function desktopRequest(input, platform = process.platform) {
     )
   )
     return;
+  // Before the pointer: "right click and open inspect" has no other target.
+  const tools =
+    platform === "win32" && require("./browser-tools").toolsRequest(text);
+  if (tools) return tools;
   const quick = quickDesktop(text, platform);
   if (quick) return quick;
   const amount =
@@ -379,7 +386,11 @@ function desktopRequest(input, platform = process.platform) {
     // Whole requests that are already commands keep their own handler.
     (local(input, "auto", platform)
       ? undefined
-      : openRequest(input, platform) || keysRequest(input, platform))
+      : openRequest(input, platform) ||
+        keysRequest(input, platform) ||
+        (platform === "win32"
+          ? require("./browser-pages").browserPage(input)
+          : undefined))
   );
 }
 module.exports = { layoutRequest, desktopRequest, targetName, clean, join };

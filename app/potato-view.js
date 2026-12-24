@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id),
   all = (q) => document.querySelectorAll(q);
 // Fine line icons on a 24-unit grid, one path each.
 const icons = {
+  back: "M10.500 6 4.500 12l6 6M5 12h14.500",
   home: "M4 11.2 12 4.5l8 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19ZM9.5 20.5v-5a2.5 2.5 0 0 1 5 0v5",
   mic: "M12 3a3.2 3.2 0 0 1 3.2 3.2v4.6a3.2 3.2 0 0 1-6.4 0V6.2A3.2 3.2 0 0 1 12 3ZM5.8 11a6.2 6.2 0 0 0 12.4 0M12 17.2V21M9 21h6",
   link: "M7 9h10v3a5 5 0 0 1-10 0ZM9.5 9V4.5M14.5 9V4.5M12 17v4",
@@ -97,7 +98,19 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => stopMicCheck());
 let keyList = "";
-function tab(id) {
+// Pages to go back to, oldest first. Home is where every path starts.
+let page = "home";
+const visited = [];
+function goBack() {
+  if (page !== "home") tab(visited.pop() || "home", true);
+}
+function tab(id, back = false) {
+  if (id !== page) {
+    if (id === "home") visited.length = 0;
+    else if (!back) visited.push(page);
+    page = id;
+  }
+  $("back").hidden = id === "home";
   if (id !== "voice") stopMicCheck();
   else refreshMicrophones();
   for (const s of all("section")) s.hidden = s.id !== id;
@@ -109,20 +122,26 @@ function tab(id) {
   if (id === "history") loadChats().catch(() => {});
 }
 // Saved chats, newest first. Their text is shown as it is, never as markup.
+const chatTime = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+let chatList;
 async function loadChats() {
   const chats = (await pilot.send("chats")) || [];
+  // Drawing 2,000 rows takes a moment. Do it only when a chat was added.
+  const list = chats.length + "/" + (chats.at(-1)?.at || "");
+  if (list === chatList) return;
+  chatList = list;
   $("chats").replaceChildren(
     ...chats.reverse().map(({ question, answer, at }) => {
       const row = document.createElement("div"),
         asked = document.createElement("b"),
         time = document.createElement("time");
       asked.textContent = question;
-      time.textContent = new Date(at).toLocaleString("en-GB", {
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
+      time.textContent = chatTime.format(at);
       row.append(time, asked);
       if (answer) {
         const reply = document.createElement("p");
@@ -254,7 +273,7 @@ function paint(d) {
   $("memoryInfo").textContent =
     (d.canRemember ? "" : "Device encryption unavailable. Session only. ") +
     (d.memoryCount || 0) +
-    " / 200 chats · Try “What did we discuss about Java?”";
+    " / 2,000 chats · Try “What did we discuss about Java?”";
   $("chooseFile").disabled = !!d.active;
   $("forgetFile").disabled = !!d.active;
   $("showFile").disabled = !!d.active;
@@ -423,6 +442,7 @@ function paint(d) {
     b.textContent = wake ? "Turn off Hey Potato" : "Enable “Hey Potato”";
   $("mode").disabled = wake;
   $("liveReplies").checked = d.liveReplies !== false;
+  if (typeof teachPaint === "function") teachPaint(d);
   if (heard) $("hint").textContent = "Heard · " + heard;
   if (d.kind === "heard") return;
   if (d.kind === "dictating" && d.text.startsWith("Say your"))
@@ -478,8 +498,11 @@ pilot.transcript((s) => {
   $("prompt").value = s;
   $("prompt").focus();
 });
+$("back").onclick = goBack;
 for (const b of all("[data-tab]")) b.onclick = () => tab(b.dataset.tab);
 for (const b of all("[data-op]")) b.onclick = () => action(b.dataset.op);
+for (const b of all("[data-account]"))
+  b.onclick = () => action("account", b.dataset.account);
 // The dial starts listening, and stops it while Potato listens.
 $("mic").onclick = () =>
   action(current.voice || current.startingMic || dictating ? "stop" : "voice");
@@ -544,6 +567,8 @@ async function loadKeys(list) {
   );
 }
 const dialog = document.querySelector("dialog");
+const others = () =>
+  current.owner?.on ? "" : "Nearby voices can trigger actions. ";
 for (const b of all("[data-start]"))
   b.onclick = () => {
     if (current.wake !== "off") return action("wake", "off");
@@ -554,8 +579,12 @@ for (const b of all("[data-start]"))
     }
     $("consent").textContent =
       $("mode").value === "live"
-        ? "Windows listens locally until you turn Hey Potato off, including after a restart. Hey Potato followed by a listed shortcut runs it automatically. Nearby voices can trigger actions. Hey Potato alone starts sharing microphone audio and the primary display with your AI provider. Usage may cost money."
-        : "Your mic stays on locally until you turn Hey Potato off, including after a restart. After “Hey Potato”, listed commands run automatically. If a text AI is connected, your next sentence is sent to it with a screenshot. Nearby voices can trigger actions. Say “go to sleep” for standby.";
+        ? "Windows listens locally until you turn Hey Potato off, including after a restart. Hey Potato followed by a listed shortcut runs it automatically. " +
+          others() +
+          "Hey Potato alone starts sharing microphone audio and the primary display with your AI provider. Usage may cost money."
+        : "Your mic stays on locally until you turn Hey Potato off, including after a restart. After “Hey Potato”, listed commands run automatically. If a text AI is connected, your next sentence is sent to it with a screenshot. " +
+          others() +
+          "Say “go to sleep” for standby.";
     dialog.showModal();
   };
 $("cancel").onclick = () => dialog.close();
@@ -607,9 +636,18 @@ document.querySelector("form").onsubmit = async (e) => {
     $("prompt").value = "";
 };
 document.onkeydown = (e) => {
+  if (
+    e.altKey &&
+    e.key === "ArrowLeft" &&
+    !document.querySelector("dialog[open]")
+  ) {
+    e.preventDefault();
+    return goBack();
+  }
   // In a text box Delete edits the text.
   const editing = e.target.matches?.("input, textarea, select");
-  if (e.key === "Delete" && !dialog.open && !editing) action("stop");
+  if (e.key === "Delete" && !document.querySelector("dialog[open]") && !editing)
+    action("stop");
 };
 const studioAction = (op, data = {}) => action("studio", { op, ...data });
 function jobHint() {
@@ -794,4 +832,5 @@ function paintTasks(data) {
     }
   }
 }
-action("state");
+// voice-setup.js loads next and paints its own part of this.
+setTimeout(() => action("state"));

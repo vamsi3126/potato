@@ -133,6 +133,30 @@ function trouble(message, { connection, platform, tr, original = message }) {
   };
 }
 
+// Without an AI that answers, Potato says so itself, like any other reply.
+const replies = {
+  none: "Please connect your API key or choose a model to continue. Quick commands like “Scroll down” work without one.",
+  key: "{service} didn’t accept your API key. Please connect a working key or choose another model to continue.",
+  offline:
+    "I can’t reach {service} right now. Please check your internet connection, or connect another API key or model to continue.",
+  server:
+    "Your model isn’t answering. Please start its server, or connect another API key or model to continue.",
+};
+function connectReply(id, { connection, tr }) {
+  if (!Object.hasOwn(replies, id)) return;
+  const retries = ["offline", "server"].includes(id);
+  return {
+    text: tr(replies[id], { service: serviceName(connection) }),
+    left: retries
+      ? { label: tr("Try again"), act: "retry" }
+      : dismiss(tr("Not now")),
+    right: {
+      label: tr("Connect AI"),
+      act: id === "key" ? "setup:key" : "setup:ai",
+    },
+  };
+}
+
 // What was not done, and the offer to ask once more.
 const stopped = {
   send: "Not sent",
@@ -169,4 +193,4 @@ function unsure(tr) {
     right: { label: tr("Look again"), act: "carry" },
   };
 }
-module.exports = { trouble, unanswered, unsure, kind };
+module.exports = { connectReply, trouble, unanswered, unsure, kind };

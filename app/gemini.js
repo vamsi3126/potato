@@ -1,4 +1,5 @@
 const WebSocket = require("ws");
+const { voices, chosen } = require("./voices");
 const { isDeepStrictEqual } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
 const {
@@ -14,9 +15,14 @@ const { google, router } = require("./gemini-wire");
 const { liveModels } = require("./providers");
 const { operations: windowOps, windowTarget } = require("./window-control");
 const { missedClick } = require("./controls/guard");
+const { asksProfile } = require("./chrome-profiles");
 
 const jpeg = "data:image/jpeg;base64,";
 const frameInterval = 1000;
+// On a slow uplink the voice goes first. Background frames wait until less
+// than this is left to send, and come less often from then on.
+const backlog = 64 * 1024;
+const slowestInterval = 4000;
 const failedStep =
   /^(?:That request|The \w+ step) did not work:|Another application is in front|could not verify|not in front/i;
 
@@ -63,6 +69,58 @@ function quickVoiceRequest(task) {
   );
 }
 
+// A short answer to the question the last request ended with, not a new one.
+const order =
+  /^(?:please |now |ok |okay |and |then )*(?:open|close|play|pause|search|scroll|go|click|press|type|write|send|check|show|tell|find|book|take|start|launch|minimi[sz]e|maximi[sz]e|move|what|how|why|who)\b/i;
+const answers = (text) =>
+  text.split(/\s+/).length <= 14 &&
+  !/^(?:stop|cancel|never ?mind|leave it|forget it|nothing)\b/i.test(text) &&
+  (!order.test(text) ||
+    /\b(?:one|first|second|third|fourth|fifth|sixth|last|number|profile|option|\d+)\b/i.test(
+      text,
+    ));
+// The words that say what a question is about, such as "T20" and "ODI".
+const filler =
+  /^(?:an?|and|are|as|at|be|can|could|did|do|for|have|in|is|it|like|me|of|on|one|or|please|should|so|the|them|there|these|this|to|use|want|what|which|with|would|you|your)$/;
+const meaning = (text) =>
+  new Set(
+    text
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]{2,}/gu)
+      ?.filter((w) => !filler.test(w)),
+  );
+const goOn = ({ asked }) =>
+  "This was the answer to your question. Go on with the user's first request now, step by step, until it is done. Do not ask what they want: " +
+  JSON.stringify(asked);
+// The model asks again what was just answered.
+function asksAgain(question, reply) {
+  // The request is known already, so this asks for nothing new.
+  if (
+    /\b(?:what (?:would you like|do you want|should i do|can i (?:do|help))(?: (?:me )?to do)?(?: (?:next|now|for you|with (?:it|that|chrome)))*|how (?:can|may) i help(?: you)?)(?: \w+)?\s*\?/i.test(
+      reply,
+    )
+  )
+    return true;
+  const before = meaning(question),
+    now = [...meaning(reply)];
+  return (
+    now.length > 0 &&
+    ((before.has("chrome") && now.some((w) => /^profiles?$/.test(w))) ||
+      now.filter((w) => before.has(w)).length / now.length >= 0.6)
+  );
+}
+
+// The model says that something can't be had, after a click or when it was asked
+// to check or book something. That may be a guess, from a label or from memory.
+const deniesIt = (turn) =>
+  (!!turn.last?.includes("click") ||
+    /\b(?:check|find|see|show|shows|book|booking|tickets?|tckts?|seats?|available|availability|buy|order|slots?)\b/i.test(
+      turn.asked || "",
+    )) &&
+  /\b(?:unavailable|sold out|coming soon|releas(?:es|ing) (?:on|in|tomorrow|next|this)|(?:already )?(?:booked|taken|reserved)|no (?:shows?|tickets?|seats?|slots?|showtimes?|bookings?)|(?:(?:not|cannot|never)|n['’]t)\b[^.!?]{0,40}\b(?:available|open(?:ed)?|started|released|out|playing|listed|be (?:booked|bought|selected|chosen|clicked)|book|buy|bookable|selectable|registers?|selection|yet))\b/i.test(
+    turn.reply || "",
+  );
+
 // Before the socket opens, a transport error says nothing about the API key.
 // Match only known codes. The error text can contain a credential or URL.
 function openingFailure(code) {
@@ -94,10 +152,12 @@ function openingFailure(code) {
 // One capture at a time. Skip unchanged background frames.
 // A tool result must never be paired with a frame taken before the action.
 class ScreenStream {
-  constructor(frame, send, error) {
+  constructor(frame, send, error, waiting) {
     this.frame = frame;
     this.send = send;
     this.error = error;
+    this.waiting = waiting;
+    this.interval = frameInterval;
     this.lastSent = -Infinity;
     this.controller = new AbortController();
   }
@@ -106,24 +166,33 @@ class ScreenStream {
     this.controller.abort();
     this.previous = null;
   }
-  async update(inline = false) {
+  // The person's request always gets its frame. Only background ones may wait.
+  async update(inline = false, background = false) {
     const { signal } = this.controller;
     while (this.reading) await this.reading;
     if (signal.aborted) return;
     clearTimeout(this.timer);
-    this.reading = this.capture(signal, inline);
+    this.reading = this.capture(signal, inline, background);
     try {
       return await this.reading;
     } finally {
       this.reading = null;
       if (!signal.aborted && this.continuous)
         this.timer = setTimeout(
-          () => this.update().catch(this.error),
-          frameInterval,
+          () => this.update(false, true).catch(this.error),
+          this.interval,
         );
     }
   }
-  async capture(signal, inline) {
+  // A frame that waits is dropped, not queued. The next one is newer, and
+  // `previous` stays the last one the model has seen.
+  crowded() {
+    if (!this.previous || !(this.waiting?.() > backlog)) return false;
+    this.interval = Math.min(slowestInterval, this.interval * 2);
+    return true;
+  }
+  async capture(signal, inline, background) {
+    if (background && this.crowded()) return;
     let frame = await this.frame(this.continuous);
     // Gemini's ordered content and tool responses accept an inline image.
     // This keeps a new observation tied to the exact request that needs it.
@@ -145,6 +214,10 @@ class ScreenStream {
     if (signal.aborted || !frame || this.previous === frame) return;
     if (!frame.startsWith(jpeg))
       throw Error("Gemini Live needs a JPEG screen frame.");
+    if (background) {
+      if (this.crowded()) return;
+      this.interval = Math.max(frameInterval, this.interval * 0.9);
+    }
     this.send(frame.slice(jpeg.length));
     this.lastSent = performance.now();
     this.previous = frame;
@@ -172,7 +245,10 @@ class Gemini {
       key,
       this.model,
       this.preferences,
+      this.outputVoice,
     );
+    // Through OpenRouter the voice is the service's own, so it plays as it is.
+    this.tempo = this.direct ? voices[chosen(this.outputVoice)].tempo : 1;
     this.rate = this.wire.rate;
     this.seen = new Set();
   }
@@ -297,6 +373,7 @@ class Gemini {
             this.frame,
             (data) => this.send(this.wire.image(data)),
             (e) => fail(e.message),
+            () => ws.bufferedAmount,
           );
           if (this.streaming) this.startVideo();
           resolve();
@@ -414,17 +491,49 @@ class Gemini {
     if (this.turn !== turn) return;
     turn.observed = true;
     turn.preparing = false;
+    const words = turn.resume ? text + "\n" + goOn(turn.resume) : text;
     for (const message of this.wire.text(
-      hint ? hint + "\n" + text : text,
+      hint ? hint + "\n" + words : words,
       data,
     ))
       this.send(message);
+  }
+  // The question that is still open when a request ends, or nothing.
+  wait(turn, question) {
+    this.waiting =
+      question && turn.asked && !turn.declined
+        ? {
+            asked: turn.resume?.asked || turn.asked,
+            question,
+            until: performance.now() + 300000,
+          }
+        : null;
   }
   // Only constrain the next tool call. A transcript never triggers input by itself.
   expect(turn, raw) {
     if (turn.rounds || typeof raw !== "string") return;
     if (this.streaming) raw = require("./browser-voice").liveBrowserSpeech(raw);
     raw = correctedLaunch(raw, this.language);
+    turn.asked = raw.trim().slice(0, 500);
+    // "The second one" is worth nothing alone. Keep what it was asked for.
+    // Speech arrives in pieces, so this runs several times in one turn.
+    if (turn.open === undefined) {
+      turn.open = this.waiting || null;
+      this.waiting = null;
+    }
+    const { open } = turn;
+    turn.resume =
+      open && performance.now() < open.until && answers(raw.trim())
+        ? open
+        : null;
+    if (turn.resume)
+      turn.asked =
+        open.asked.slice(0, 700) +
+        " (Potato asked: " +
+        open.question.slice(0, 200) +
+        " The user answered: " +
+        turn.asked.slice(0, 200) +
+        ")";
     turn.declined = declinedAction(raw);
     turn.possibleLaunch = null;
     turn.command =
@@ -478,6 +587,11 @@ class Gemini {
       windowOps.includes(step?.action)
         ? step
         : null;
+    // "Open Chrome profile 2" as an answer is only the next step of the work.
+    if (turn.resume && turn.builtin?.action === "open") {
+      turn.launch = { step: turn.builtin, remaining: turn.resume.asked };
+      turn.builtin = null;
+    }
     turn.afterLaunch = null;
     if (turn.launch?.remaining && process.platform === "win32") {
       const next = local(turn.launch.remaining, this.language);
@@ -798,9 +912,47 @@ class Gemini {
           this.send(message);
         return;
       }
+      // One look at the fresh screen before calling the request finished.
+      // Only an answer about a video has to wait for this.
+      let wrong =
+        !unfinished &&
+        !turn.declined &&
+        (turn.claims || 0) < 2 &&
+        this.checkClaim?.(turn.reply);
+      if (wrong) {
+        wrong = await Promise.resolve(wrong).catch(() => "");
+        if (this.turn !== turn) return;
+      }
+      if (wrong) {
+        turn.claims = (turn.claims || 0) + 1;
+        this.stopAudio?.();
+      }
+      const gap = wrong || (!unfinished && this.loose(turn, asking));
+      if (gap) {
+        turn.checks = (turn.checks || 0) + 1;
+        turn.unconfirmed = null;
+        turn.reply = "";
+        turn.preparing = true;
+        const data = await this.screen.update(this.direct);
+        if (this.turn !== turn) return;
+        const hint = this.observe && (await this.observe(this.screen.previous));
+        if (this.turn !== turn) return;
+        turn.preparing = false;
+        this.deadline(turn);
+        for (const message of this.wire.text(
+          (hint ? hint + "\n" : "") +
+            gap +
+            " If the whole request is already done, call no tool and give the result or answer in one or two short sentences. If it did not work, say so plainly. The user's request: " +
+            JSON.stringify(turn.asked),
+          data,
+        ))
+          this.send(message);
+        return;
+      }
       turn.controller.abort();
       this.turn = null;
       clearTimeout(this.timer);
+      this.wait(turn, asking && turn.reply.trim());
       const reply =
         turn.declined && !turn.rounds
           ? "No action taken."
@@ -834,6 +986,93 @@ class Gemini {
       this.renewIfIdle();
     }
   }
+  // What is probably still open when the model stops, or undefined.
+  // Each reason is raised once, so a request can never loop on a check.
+  loose(turn, asking) {
+    if (turn.declined || !turn.asked || (turn.checks || 0) >= 3) return;
+    const once = (kind, text) => {
+      turn.raised ??= new Set();
+      if (turn.raised.has(kind)) return;
+      turn.raised.add(kind);
+      return text;
+    };
+    const unproven = deniesIt(turn);
+    const again =
+      asking && turn.resume && asksAgain(turn.resume.question, turn.reply);
+    if (again) {
+      const text = once(
+        "answered",
+        "The user already answered that. Do not ask it again. " +
+          goOn(turn.resume),
+      );
+      if (text) {
+        this.stopAudio?.();
+        return text;
+      }
+    }
+    if (!turn.attempted && !unproven) return;
+    // A send, payment or deletion with an unclear result always ends here.
+    if (
+      turn.unconfirmed &&
+      (turn.raised?.has("unconfirmed") || !this.settle?.())
+    )
+      return;
+    // "No" is an answer only after the real page was seen on the screen.
+    if (unproven) {
+      const look = once(
+        "unavailable",
+        "Do not say that yet: check it on the screen first. A label such as releases tomorrow or coming soon, a date, what you know already, or a click without effect is no proof. Tickets are often sold before the release day. Open the page where it is really booked, sold or shown, such as the movie's own page and its Book tickets button, choose the date and read the times there. On a seat map compare the seats with the legend: an outlined box is usually available, a grey one is sold and a filled one is chosen. If a seat looks available, click the middle of the first one once, then look: one click can choose all the seats. Give the answer only when the screen shows it, and say what you saw.",
+      );
+      if (look) {
+        // Don't go on speaking an answer that nobody has checked.
+        this.stopAudio?.();
+        return look;
+      }
+    }
+    // The person already asked for all of it. Only a real gap is a question.
+    // "Which one do you want?" and "the 4 PM or the 7 PM show?" are real ones.
+    if (asking)
+      return !/(?:^|[.!:,;]\s*)(?:which|when|where|who|how (?:many|much)|what (?:time|date|day|size|kind))\b|\bor (?!anything|something|not|stop|should|do\b|would)/i.test(
+        turn.reply,
+      ) &&
+        /\b(?:would you like|do you want|should i|shall i|want me to|may i|did you mean me to)\b/i.test(
+          turn.reply,
+        )
+        ? once(
+            "permission",
+            "Do not ask whether to go on. If the next step is part of the request, do it now. If you need a detail that only the user knows, ask just for that. Never book, pay, send or delete unless the request says so.",
+          )
+        : undefined;
+    if (turn.unconfirmed)
+      return once(
+        "unconfirmed",
+        "The last input had no confirmed effect. Look at this new screen. Continue with the correct visible control, never the same input again.",
+      );
+    // A confirmed send, payment or deletion is the end. Never invite another.
+    if (turn.lastEffect && turn.lastEffect !== "none") return;
+    // Dictation and code end with the typing itself.
+    const writing =
+      /\b(?:type|write|dictate|likho|code|program|draft|note)\b/i.test(
+        turn.asked,
+      );
+    if (turn.last === "type")
+      return writing
+        ? undefined
+        : once(
+            "typed",
+            "The text was typed but nothing was chosen or submitted yet. Look at this new screen. Click the matching suggestion if there is one. Otherwise press enter or click the button for it, unless the user asked to stop there.",
+          );
+    // "Open X", or several things in one sentence: is all of it done?
+    if (
+      /\b(?:open|go to|visit|play|watch|log ?in|sign ?in|search|find|check|book|select|choose|and|then|kholo|khol|chalao|aur|phir)\b/i.test(
+        turn.asked,
+      )
+    )
+      return once(
+        "whole",
+        "Compare this new screen with every part of the request. If a part is still open, do it now: a page of search results, a selected but unopened file, or a place, date or item that is not set yet is not finished.",
+      );
+  }
   renewIfIdle() {
     if (!this.renew || this.turn || this.speaking || this.closed) return;
     this.renew = false;
@@ -850,8 +1089,9 @@ class Gemini {
               ...r,
               response: {
                 ...r.response,
-                instruction:
-                  "Desktop control has ended. In the user's language say only one short result or clarification question. No further actions or tool calls.",
+                instruction: asksProfile(r.response.output)
+                  ? "Nothing was opened yet. In the user's language say how many profiles there are, name every one with its number and ask which one they want. No further actions or tool calls until they answer."
+                  : "Desktop control has ended. In the user's language say only one short result or clarification question. No further actions or tool calls.",
               },
             },
       );
@@ -905,14 +1145,21 @@ class Gemini {
       output = error.message || "Could not complete that request.";
     }
     if (this.turn !== turn) return;
+    if (
+      output === require("./task-plan").unresolved &&
+      turn.desktop.kind === "target" &&
+      turn.desktop.gesture !== "move"
+    )
+      return this.takeOver(turn, calls);
     const recall =
       ["recall", "answer"].includes(turn.desktop.kind) ||
       (turn.desktop.kind === "studio" && turn.desktop.op !== "run");
     const verified = !failed && !require("./task-plan").uncertain(output);
+    const question = asksProfile(output);
     const spoken =
       calls.length &&
       !recall &&
-      verified &&
+      (verified || question) &&
       this.streaming &&
       !turn.audible &&
       this.liveFeedback?.();
@@ -938,16 +1185,53 @@ class Gemini {
     clearTimeout(this.timer);
     this.done(
       output,
-      recall &&
-        !failed &&
-        !turn.desktop.also &&
-        !output.startsWith("I don't have")
+      question ||
+        (recall &&
+          !failed &&
+          !turn.desktop.also &&
+          !output.startsWith("I don't have"))
         ? "reply"
         : verified
           ? "done"
           : "note",
     );
     this.renewIfIdle();
+  }
+  // The quick lookup by name found nothing and clicked nothing. The model sees
+  // the page, so it does the request instead of asking which button to use.
+  async takeOver(turn, calls) {
+    const wanted = turn.desktop;
+    turn.desktop = null;
+    // Nothing was handled here after all, so the model's next action counts.
+    this.localReceipt = null;
+    turn.preparing = true;
+    const data = await this.screen.update(this.direct);
+    if (this.turn !== turn) return;
+    const hint = this.observe && (await this.observe(this.screen.previous));
+    if (this.turn !== turn) return;
+    turn.preparing = false;
+    turn.pending = null;
+    turn.reply = "";
+    // Without a call, the model's own turn is over already.
+    turn.toolTurn = this.direct && !!calls.length;
+    this.deadline(turn);
+    const output =
+      "Nothing was clicked yet: no control is called exactly " +
+      JSON.stringify(wanted.label) +
+      ". Look at the screenshot and do it yourself with desktop. A switch or button often has no name of its own and belongs to the card or row whose title matches, even if speech spelled it a little differently. Scroll if it is not in view. Ask only if two things really fit. The user's request: " +
+      JSON.stringify(turn.heard || turn.asked || "") +
+      (hint ? "\n" + hint : "");
+    for (const message of calls.length
+      ? this.wire.results(
+          calls.map((c, i) => ({
+            id: c.id,
+            name: c.name,
+            response: { output: i ? "Not run." : output },
+          })),
+          data,
+        )
+      : this.wire.text(output, data))
+      this.send(message);
   }
   async execute(turn, calls) {
     // Replayed packets can contain both a completed call and a new one.
@@ -1124,7 +1408,19 @@ class Gemini {
     const actions = batches.filter((steps) =>
       steps.some((s) => s.action !== "wait"),
     );
+    // Scrolling on, or the next arrow of a list of dates, is the same input
+    // again on purpose. Allow it only once the model has seen that the last one
+    // changed the screen, and never for typing or anything with an effect.
+    const onwards = (steps) =>
+      turn.progressAt &&
+      performance.now() - turn.progressAt > 600 &&
+      steps.every(
+        (s) =>
+          ["scroll", "click", "wait"].includes(s.action) &&
+          (!s.effect || s.effect === "none"),
+      );
     const repeated = (steps) =>
+      !onwards(steps) &&
       previous.some((sent) => isDeepStrictEqual(sent, steps));
     const repeat = actions.length > 0 && actions.every(repeated);
     if (repeat && turn.skipped) {
@@ -1207,9 +1503,33 @@ class Gemini {
           turn.previous = dispatched;
         }
         let output = skip
-          ? "This action already ran. The duplicate was skipped. Stop and wait for a new request."
+          ? "This action already ran. The duplicate was skipped. Look at the new screen. Go on with the next part of the request, or stop if it is done."
           : await this.act(input);
         if (this.turn !== turn) return;
+        // Which Chrome profile is for the person to say. Nothing else happens
+        // until they answer.
+        if (asksProfile(output)) {
+          results.push({
+            id: calls[i].id,
+            name: "desktop",
+            response: { output },
+          });
+          for (const c of calls.slice(i + 1))
+            results.push({
+              id: c.id,
+              name: "desktop",
+              response: { output: "Skipped. Wait for the user's answer." },
+            });
+          this.finishTools(results, this.streaming && !!this.liveFeedback?.());
+          this.turn = null;
+          turn.controller.abort();
+          clearTimeout(this.timer);
+          // "Open Chrome" alone is finished by the answer itself.
+          this.wait(turn, !single && output.split("\n")[0]);
+          this.done(output.split("\n")[0], "reply");
+          this.renewIfIdle();
+          return;
+        }
         const failed = failedStep.test(output || "");
         if (turn.afterLaunch && !skip && !failed) {
           if (this.activeTarget?.(opening.step.text) == null)
@@ -1244,6 +1564,9 @@ class Gemini {
           )
         ) {
           turn.attempted = true;
+          const last = input.findLast((step) => step.action !== "wait");
+          turn.last = last.action;
+          turn.lastEffect = last.effect;
           turn.unconfirmed =
             missed ||
             failed ||
@@ -1292,6 +1615,10 @@ class Gemini {
               s.effect === "send",
           );
         if (this.turn !== turn) return;
+        if (turn.resume && !turn.resumed) {
+          turn.resumed = true;
+          output = (output || "Executed") + "\n" + goOn(turn.resume);
+        }
         results.push({
           id: calls[i].id,
           name: "desktop",
@@ -1316,7 +1643,9 @@ class Gemini {
         if (failedStep.test(output) || turn.unconfirmed) {
           this.done(
             failedStep.test(output)
-              ? output.split(" Look at the new screenshot")[0]
+              ? output
+                  .split(" Look at the new screenshot")[0]
+                  .replace(/^The close_tab step did not work: /, "")
               : turn.unconfirmed,
             "note",
           );
@@ -1349,6 +1678,11 @@ class Gemini {
       if (hint) results.at(-1).response.output += "\n" + hint;
       turn.pending = null;
       this.deadline(turn);
+      turn.progressAt = results.every((r) =>
+        r.response.output.includes("The screen changed."),
+      )
+        ? performance.now()
+        : 0;
       for (const message of this.wire.results(results, data))
         this.send(message);
     } catch (e) {

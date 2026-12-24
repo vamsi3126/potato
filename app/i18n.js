@@ -1,17 +1,60 @@
 const korean = {
+  Voices: "목소리",
+  "{voice} answers": "{voice} 목소리로 대답",
+  "Input voice": "입력 목소리",
+  "Output voice": "출력 목소리",
+  "Only my voice": "내 목소리만",
+  "Potato ignores everyone else": "Potato가 다른 사람의 말은 무시합니다",
+  "Your voiceprint can’t be read. Teach it again.":
+    "저장된 음성 정보를 읽을 수 없습니다. 다시 등록하세요.",
+  "Teach it again": "다시 등록",
+  "Teach Potato your voice": "Potato에 내 목소리 등록",
+  "Read five short lines aloud": "짧은 문장 다섯 개를 소리 내어 읽기",
+  "You hear the new voice in your next conversation.":
+    "다음 대화부터 새 목소리로 들립니다.",
+  "Your AI replies in text, so the closest Windows voice reads it. Gemini Live sounds more natural.":
+    "AI가 텍스트로 답하므로 가장 비슷한 Windows 음성이 읽어 줍니다. Gemini Live가 더 자연스럽게 들립니다.",
+  "Young lady": "젊은 여성",
+  "Warm and friendly": "따뜻하고 다정함",
+  Boy: "소년",
+  "Bright and cheerful": "밝고 쾌활함",
+  Cat: "고양이",
+  "High and playful, with a little meow": "높고 장난스러우며 가끔 야옹",
+  "Senior man": "노년 남성",
+  "Indian accent, slow and clear": "인도 억양, 느리고 또렷함",
+  "Please connect your API key or choose a model to continue. Quick commands like “Scroll down” work without one.":
+    "계속하려면 API 키를 연결하거나 모델을 선택하세요. “Scroll down” 같은 빠른 명령은 연결 없이도 작동합니다.",
+  "{service} didn’t accept your API key. Please connect a working key or choose another model to continue.":
+    "{service}에서 API 키를 받아들이지 않았습니다. 계속하려면 올바른 키를 연결하거나 다른 모델을 선택하세요.",
+  "I can’t reach {service} right now. Please check your internet connection, or connect another API key or model to continue.":
+    "지금 {service}에 연결할 수 없습니다. 인터넷 연결을 확인하거나 다른 API 키 또는 모델을 연결하세요.",
+  "Your model isn’t answering. Please start its server, or connect another API key or model to continue.":
+    "모델이 응답하지 않습니다. 서버를 시작하거나 다른 API 키 또는 모델을 연결하세요.",
+  "Connect AI": "AI 연결",
   Themes: "테마",
   Light: "밝게",
   Dark: "어둡게",
   System: "시스템",
-  Custom: "사용자 지정",
-  "Choose Custom to color Potato any way you like.":
-    "사용자 지정을 선택하면 Potato를 원하는 색으로 바꿀 수 있습니다.",
+  Dimensions: "크기",
+  Small: "작게",
+  Medium: "보통",
+  Large: "크게",
+  Width: "너비",
+  Height: "높이",
+  "Use the standard size": "기본 크기 사용",
+  "You can also pull the island’s bottom right corner.":
+    "아일랜드의 오른쪽 아래 모서리를 당겨도 됩니다.",
+  "I didn’t recognize your voice": "목소리를 알아보지 못했습니다",
+  "Moved.": "옮겼습니다.",
+  "Button color": "버튼 색상",
+  "Use green": "초록색 사용",
+  "How can I help?": "무엇을 도와드릴까요?",
+  Speak: "말하기",
+  Type: "입력하기",
   Shade: "음영",
   Color: "색상",
   "Any color. Move the pen over the shades.":
     "모든 색. 음영 위로 펜을 움직이세요.",
-  "A dark shade makes a dark window. Any other makes a light one.":
-    "어두운 음영은 창을 어둡게, 그 외에는 밝게 만듭니다.",
   "Potato did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.":
     "Potato가 첫 부분을 했지만 끝났는지 알 수 없습니다. 화면을 확인한 뒤 다음 단계를 요청하세요.",
   "Your voice and screen go to {service} until you stop. This can cost money.":
@@ -376,6 +419,9 @@ const korean = {
   "Stopped. Press {key} again to hide.":
     "중지했습니다. 숨기려면 {key} 키를 다시 누르세요.",
   "Opening {name}": "{name} 여는 중",
+  "Drawing your picture": "그림을 그리는 중",
+  "Working on {name}": "{name} 작업 중",
+  "Allow this change to your files?": "파일을 이렇게 변경할까요?",
   "Switching to {name}": "{name}(으)로 전환하는 중",
   "Next: {text}": "다음: {text}",
   "{found} opened instead of {name}": "{name} 대신 {found}이(가) 열렸습니다",
@@ -481,7 +527,6 @@ const korean = {
   "Slower. You approve each step.": "더 느립니다. 단계마다 승인합니다.",
   "Allow always": "항상 허용",
   "Say “Hey Potato”": "“Hey Potato”라고 말하세요",
-  "Show text box": "입력창 표시",
   "Hide text box": "입력창 숨기기",
   "Show options": "옵션 표시",
   "Hide options": "옵션 숨기기",
@@ -710,6 +755,8 @@ const korean = {
   "Choose a model first.": "먼저 모델을 선택하세요.",
 
   Listening: "듣는 중",
+  Mute: "음소거",
+  Unmute: "음소거 해제",
   Muted: "음소거됨",
   "Muted · Tap Space to unmute": "음소거됨 · 스페이스를 한 번 눌러 해제",
   Working: "작업 중",
@@ -775,18 +822,61 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  Voices: "声音",
+  "{voice} answers": "由{voice}回答",
+  "Input voice": "输入声音",
+  "Output voice": "输出声音",
+  "Only my voice": "仅限我的声音",
+  "Potato ignores everyone else": "Potato 会忽略其他人",
+  "Your voiceprint can’t be read. Teach it again.":
+    "无法读取你的声纹。请重新录入。",
+  "Teach it again": "重新录入",
+  "Teach Potato your voice": "让 Potato 认识你的声音",
+  "Read five short lines aloud": "朗读五句短句",
+  "You hear the new voice in your next conversation.":
+    "下次对话时会使用新声音。",
+  "Your AI replies in text, so the closest Windows voice reads it. Gemini Live sounds more natural.":
+    "你的 AI 以文字回复，因此由最接近的 Windows 语音朗读。Gemini Live 听起来更自然。",
+  "Young lady": "年轻女士",
+  "Warm and friendly": "温暖友善",
+  Boy: "男孩",
+  "Bright and cheerful": "明亮欢快",
+  Cat: "猫",
+  "High and playful, with a little meow": "音调高而俏皮，偶尔喵一声",
+  "Senior man": "年长男士",
+  "Indian accent, slow and clear": "印度口音，缓慢清晰",
+  "Please connect your API key or choose a model to continue. Quick commands like “Scroll down” work without one.":
+    "请连接你的 API 密钥或选择一个模型以继续。“Scroll down”等快捷命令无需连接即可使用。",
+  "{service} didn’t accept your API key. Please connect a working key or choose another model to continue.":
+    "{service} 没有接受你的 API 密钥。请连接有效的密钥或选择其他模型以继续。",
+  "I can’t reach {service} right now. Please check your internet connection, or connect another API key or model to continue.":
+    "目前无法连接 {service}。请检查网络连接，或连接其他 API 密钥或模型以继续。",
+  "Your model isn’t answering. Please start its server, or connect another API key or model to continue.":
+    "你的模型没有响应。请启动它的服务器，或连接其他 API 密钥或模型以继续。",
+  "Connect AI": "连接 AI",
   Themes: "主题",
   Light: "浅色",
   Dark: "深色",
   System: "跟随系统",
-  Custom: "自定义",
-  "Choose Custom to color Potato any way you like.":
-    "选择“自定义”，即可将 Potato 换成你喜欢的任何颜色。",
+  Dimensions: "尺寸",
+  Small: "小",
+  Medium: "中",
+  Large: "大",
+  Width: "宽度",
+  Height: "高度",
+  "Use the standard size": "使用标准尺寸",
+  "You can also pull the island’s bottom right corner.":
+    "也可以拖动浮岛的右下角。",
+  "I didn’t recognize your voice": "没认出你的声音",
+  "Moved.": "已移动。",
+  "Button color": "按钮颜色",
+  "Use green": "使用绿色",
+  "How can I help?": "需要我做什么？",
+  Speak: "说话",
+  Type: "输入",
   Shade: "明暗",
   Color: "颜色",
   "Any color. Move the pen over the shades.": "任意颜色。在色板上移动画笔。",
-  "A dark shade makes a dark window. Any other makes a light one.":
-    "深色调会使窗口变暗，其他颜色则使窗口变亮。",
   "Potato did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.":
     "Potato 已完成第一部分，但无法确定是否已全部完成。请查看屏幕，然后提出下一步。",
   "Your voice and screen go to {service} until you stop. This can cost money.":
@@ -1115,6 +1205,9 @@ const simplifiedChinese = {
   "Turn on access": "打开权限",
   "Stopped. Press {key} again to hide.": "已停止。再按一次 {key} 可隐藏。",
   "Opening {name}": "正在打开 {name}",
+  "Drawing your picture": "正在绘制图片",
+  "Working on {name}": "正在处理 {name}",
+  "Allow this change to your files?": "允许这样更改您的文件吗？",
   "Switching to {name}": "正在切换到 {name}",
   "Next: {text}": "下一步：{text}",
   "{found} opened instead of {name}": "打开的是 {found}，不是 {name}",
@@ -1213,7 +1306,6 @@ const simplifiedChinese = {
   "Slower. You approve each step.": "较慢。每一步都由你批准。",
   "Allow always": "始终允许",
   "Say “Hey Potato”": "说“Hey Potato”",
-  "Show text box": "显示文本框",
   "Hide text box": "隐藏文本框",
   "Show options": "显示选项",
   "Hide options": "隐藏选项",
@@ -1423,6 +1515,8 @@ const simplifiedChinese = {
   "Choose a model first.": "请先选择模型。",
 
   Listening: "正在聆听",
+  Mute: "静音",
+  Unmute: "取消静音",
   Muted: "已静音",
   "Muted · Tap Space to unmute": "已静音 · 轻按一次空格键取消静音",
   Working: "正在处理",
@@ -1554,18 +1648,61 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  Voices: "聲音",
+  "{voice} answers": "由{voice}回答",
+  "Input voice": "輸入聲音",
+  "Output voice": "輸出聲音",
+  "Only my voice": "僅限我的聲音",
+  "Potato ignores everyone else": "Potato 會忽略其他人",
+  "Your voiceprint can’t be read. Teach it again.":
+    "無法讀取你的聲紋。請重新錄入。",
+  "Teach it again": "重新錄入",
+  "Teach Potato your voice": "讓 Potato 認識你的聲音",
+  "Read five short lines aloud": "朗讀五句短句",
+  "You hear the new voice in your next conversation.":
+    "下次對話時會使用新聲音。",
+  "Your AI replies in text, so the closest Windows voice reads it. Gemini Live sounds more natural.":
+    "你的 AI 以文字回覆，因此由最接近的 Windows 語音朗讀。Gemini Live 聽起來更自然。",
+  "Young lady": "年輕女士",
+  "Warm and friendly": "溫暖友善",
+  Boy: "男孩",
+  "Bright and cheerful": "明亮歡快",
+  Cat: "貓",
+  "High and playful, with a little meow": "音調高而俏皮，偶爾喵一聲",
+  "Senior man": "年長男士",
+  "Indian accent, slow and clear": "印度口音，緩慢清晰",
+  "Please connect your API key or choose a model to continue. Quick commands like “Scroll down” work without one.":
+    "請連接你的 API 金鑰或選擇一個模型以繼續。「Scroll down」等快速指令無需連接即可使用。",
+  "{service} didn’t accept your API key. Please connect a working key or choose another model to continue.":
+    "{service} 沒有接受你的 API 金鑰。請連接有效的金鑰或選擇其他模型以繼續。",
+  "I can’t reach {service} right now. Please check your internet connection, or connect another API key or model to continue.":
+    "目前無法連接 {service}。請檢查網路連線，或連接其他 API 金鑰或模型以繼續。",
+  "Your model isn’t answering. Please start its server, or connect another API key or model to continue.":
+    "你的模型沒有回應。請啟動它的伺服器，或連接其他 API 金鑰或模型以繼續。",
+  "Connect AI": "連接 AI",
   Themes: "主題",
   Light: "淺色",
   Dark: "深色",
   System: "跟隨系統",
-  Custom: "自訂",
-  "Choose Custom to color Potato any way you like.":
-    "選擇「自訂」，即可將 Potato 換成你喜歡的任何顏色。",
+  Dimensions: "尺寸",
+  Small: "小",
+  Medium: "中",
+  Large: "大",
+  Width: "寬度",
+  Height: "高度",
+  "Use the standard size": "使用標準尺寸",
+  "You can also pull the island’s bottom right corner.":
+    "也可以拖動浮島的右下角。",
+  "I didn’t recognize your voice": "沒認出你的聲音",
+  "Moved.": "已移動。",
+  "Button color": "按鈕顏色",
+  "Use green": "使用綠色",
+  "How can I help?": "需要我做什麼？",
+  Speak: "說話",
+  Type: "輸入",
   Shade: "明暗",
   Color: "顏色",
   "Any color. Move the pen over the shades.": "任何顏色。在色板上移動畫筆。",
-  "A dark shade makes a dark window. Any other makes a light one.":
-    "深色調會使視窗變暗，其他顏色則使視窗變亮。",
   "Potato did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.":
     "Potato 已完成第一部分，但無法確定是否已全部完成。請查看螢幕，然後提出下一步。",
   "Your voice and screen go to {service} until you stop. This can cost money.":
@@ -1894,6 +2031,9 @@ const traditionalChinese = {
   "Turn on access": "開啟權限",
   "Stopped. Press {key} again to hide.": "已停止。再按一次 {key} 可隱藏。",
   "Opening {name}": "正在開啟 {name}",
+  "Drawing your picture": "正在繪製圖片",
+  "Working on {name}": "正在處理 {name}",
+  "Allow this change to your files?": "允許這樣更改您的檔案嗎？",
   "Switching to {name}": "正在切換到 {name}",
   "Next: {text}": "下一步：{text}",
   "{found} opened instead of {name}": "開啟的是 {found}，不是 {name}",
@@ -1992,7 +2132,6 @@ const traditionalChinese = {
   "Slower. You approve each step.": "較慢。每一步都由你核准。",
   "Allow always": "一律允許",
   "Say “Hey Potato”": "說「Hey Potato」",
-  "Show text box": "顯示文字框",
   "Hide text box": "隱藏文字框",
   "Show options": "顯示選項",
   "Hide options": "隱藏選項",
@@ -2203,6 +2342,8 @@ const traditionalChinese = {
   "Choose a model first.": "請先選擇模型。",
 
   Listening: "正在聆聽",
+  Mute: "靜音",
+  Unmute: "取消靜音",
   Muted: "已靜音",
   "Muted · Tap Space to unmute": "已靜音 · 輕按一次空白鍵取消靜音",
   Working: "正在處理",

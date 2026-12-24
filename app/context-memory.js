@@ -3,7 +3,7 @@ const { cleanName } = require("./controls/map");
 const { planRequest } = require("./task-plan");
 const { desktopRequest } = require("./desktop-voice");
 // How many chats and app names are kept.
-const CHATS = 200;
+const CHATS = 2000;
 const APPS = 16;
 // Keep dialogue only. Never persist images, tool arguments, file contents or
 // native handles. The OS keyring must be available to persist. Anything that
@@ -41,6 +41,16 @@ const words = (text) => [
       .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word)),
   ),
 ];
+// Chats don't change, so each one is only taken apart once.
+const known = new WeakMap();
+function chatWords(chat) {
+  let has = known.get(chat);
+  if (!has) {
+    has = new Set(words(chat.question + " " + (chat.answer || "")));
+    known.set(chat, has);
+  }
+  return has;
+}
 class ContextMemory {
   constructor() {
     this.entries = [];
@@ -157,10 +167,7 @@ class ContextMemory {
   related(text, most) {
     const wanted = words(text);
     if (!wanted.length) return [];
-    const chats = this.chats().map((chat) => ({
-      chat,
-      has: new Set(words(chat.question + " " + (chat.answer || ""))),
-    }));
+    const chats = this.chats().map((chat) => ({ chat, has: chatWords(chat) }));
     const weight = new Map(
       wanted.map((word) => [
         word,

@@ -110,20 +110,41 @@ async function bringForward({
   }
   return false;
 }
-// The app whose taskbar button a click is aimed at, or null. The taskbar is
-// the part of the screen outside the work area.
+// The taskbar is the part of the screen outside the work area.
+function onTaskbar({ x, y }, work) {
+  return (
+    !!work &&
+    !(
+      x >= work.x &&
+      x < work.x + work.width &&
+      y >= work.y &&
+      y < work.y + work.height
+    )
+  );
+}
+const place = (step, bounds) => ({
+  x: bounds.x + (step.x * bounds.width) / 1000,
+  y: bounds.y + (step.y * bounds.height) / 1000,
+});
+// A click that was meant for something at the edge of a window but would land
+// on the taskbar, such as the weather below a profile button. Anything that
+// really is on the taskbar has to be named, by the person or by the model.
+const taskbarThing =
+  /\b(?:taskbar|task view|start(?: menu| button)?|search|widgets?|weather|temperature|wi-?fi|network|internet|battery|volume|speaker|sound|clock|date|time|notifications?|calendar|tray|hidden icons|language|keyboard layout|copilot|show desktop|quick settings|bluetooth|pinned|running windows?)\b/i;
+function strayTaskbar(step, bounds, work, request = "") {
+  return (
+    step.action.includes("click") &&
+    step.x != null &&
+    onTaskbar(place(step, bounds), work) &&
+    !taskbarThing.test(step.target || "") &&
+    !/\b(?:taskbar|tray|widgets?|weather)\b/i.test(request)
+  );
+}
+// The app whose taskbar button a click is aimed at, or null.
 function taskbarButton(step, bounds, work) {
   if (step.action !== "click" || step.x == null || !step.target || !work)
     return null;
-  const x = bounds.x + (step.x * bounds.width) / 1000,
-    y = bounds.y + (step.y * bounds.height) / 1000;
-  if (
-    x >= work.x &&
-    x < work.x + work.width &&
-    y >= work.y &&
-    y < work.y + work.height
-  )
-    return null;
+  if (!onTaskbar(place(step, bounds), work)) return null;
   // "Google Chrome - 2 running windows pinned"
   return (
     step.target
@@ -421,4 +442,6 @@ module.exports = {
   findWindow,
   tabTitle,
   taskbarButton,
+  strayTaskbar,
+  onTaskbar,
 };

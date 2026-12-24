@@ -1,4 +1,4 @@
-param([switch]$Speak)
+param([switch]$Speak, [switch]$Audio)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Speech
@@ -15,7 +15,14 @@ try {
     while ($true) {
         $r = $engine.Recognize([TimeSpan]::FromSeconds(4))
         if ($null -ne $r -and $r.Confidence -ge 0.50) {
-            [Console]::WriteLine('TEXT ' + $r.Text)
+            $clip = ''
+            if ($Audio -and $r.Audio) {
+                $memory = [IO.MemoryStream]::new()
+                $r.Audio.WriteToWaveStream($memory)
+                $clip = "`t" + [Convert]::ToBase64String($memory.ToArray())
+                $memory.Dispose()
+            }
+            [Console]::WriteLine('TEXT ' + $r.Text + $clip)
         }
     }
 } finally { $engine.Dispose() }

@@ -136,6 +136,29 @@ function windows() {
   const getRect = lib.func("int GetWindowRect(void *, void *)");
   const clientRect = lib.func("int GetClientRect(void *, void *)");
   const windowDpi = lib.func("uint32_t GetDpiForWindow(void *)");
+  const monitorOf = lib.func("void *MonitorFromWindow(void *, uint32_t)");
+  const monitorInfo = lib.func("int GetMonitorInfoW(void *, void *)");
+  const windowText = lib.func("int GetWindowTextW(void *, void *, int)");
+  // Only for checks on this computer, such as whether a video page is open.
+  function activeTitle() {
+    const text = Buffer.alloc(1024);
+    const size = windowText(active(), text, 512);
+    return text.toString("utf16le", 0, 2 * size);
+  }
+  // A full-screen window is exactly as big as its display. A maximized one
+  // stops at the taskbar and hangs a few pixels over the other edges.
+  function fullScreen() {
+    const window = active(),
+      rect = Buffer.alloc(16),
+      info = Buffer.alloc(40);
+    info.writeUInt32LE(40);
+    return (
+      !!window &&
+      !!getRect(window, rect) &&
+      !!monitorInfo(monitorOf(window, 2), info) &&
+      rect.equals(info.subarray(4, 20))
+    );
+  }
   function activeHeight() {
     const window = active(),
       rect = Buffer.alloc(16);
@@ -221,6 +244,8 @@ function windows() {
     pointerWindow,
     pointerPosition,
     activeHeight,
+    fullScreen,
+    activeTitle,
     scrollPoint,
     focusedControl,
     isWindow: lib.func("int IsWindow(void *)"),

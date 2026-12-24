@@ -1,11 +1,11 @@
-// Themes for every Potato window: light, dark, the system's choice, or one
-// built from a color the person picks.
+// The background of every Potato window is light, dark or the system's choice.
+// The color of its buttons is separate, and the person can pick any.
 const { app, BrowserWindow, nativeTheme } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const modes = ["light", "dark", "system", "custom"];
-const start = "#1f4d3a";
+const modes = ["light", "dark", "system"];
+const start = "#35c98a";
 const isColor = (value) =>
   typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
 
@@ -54,81 +54,51 @@ function readable([h, s, l], step, backgrounds, least) {
     const at = Math.min(1, Math.max(0, next));
     const hex = toHex(h, s, at);
     if (
-      at === 0 ||
-      at === 1 ||
+      at === (step > 0 ? 1 : 0) ||
       backgrounds.every((b) => contrast(hex, b) >= least)
     )
       return hex;
   }
 }
-// A dark shade makes a dark window and any other shade a light one.
-function palette(color) {
-  const [h, s, l] = toHsl(color);
-  const dark = light(color) < 0.045;
-  const tint = (most, at) => toHex(h, Math.min(s, most), at);
-  const bg = dark ? tint(0.4, 0.085) : tint(0.5, 0.968);
-  const rail = dark ? tint(0.36, 0.13) : tint(0.45, 0.922);
+// One picked color, made to work on a black or a white window: the color of a
+// button, what is written on it, and the same color as text and icons.
+function shades(color, dark) {
+  const hsl = toHsl(color);
   const step = dark ? 0.01 : -0.01;
-  const text = (most, at, least) =>
-    readable([h, Math.min(s, most), at], step, [bg, rail], least);
-  const accent = readable(
-    [h, s, dark ? Math.max(l, 0.6) : l],
-    step,
-    [bg, rail],
-    4.6,
-  );
-  const on = ["#ffffff", tint(0.5, 0.08)].sort(
-    (a, b) => contrast(b, accent) - contrast(a, accent),
+  const fill = readable(hsl, step, [dark ? "#000000" : "#ffffff"], 2);
+  const [h, s] = hsl;
+  const on = ["#ffffff", toHex(h, Math.min(s, 0.8), 0.04)].sort(
+    (a, b) => contrast(b, fill) - contrast(a, fill),
   )[0];
-  return {
-    dark,
-    bg,
-    rail,
-    ink: text(0.35, dark ? 0.93 : 0.13, 10),
-    muted: text(0.16, dark ? 0.68 : 0.38, 4.8),
-    line: dark ? tint(0.28, 0.23) : tint(0.35, 0.82),
-    hover: dark ? tint(0.32, 0.18) : tint(0.42, 0.87),
-    accent,
-    on,
-  };
+  const text = readable(hsl, step, [dark ? "#333333" : "#dedede"], 4.6);
+  return { fill, on, text };
 }
 // Each window reads its own names, so one color reaches all of them.
-function css(color) {
-  const p = palette(color);
-  const [surface, well] = p.dark ? [p.rail, p.bg] : [p.bg, p.rail];
+function css(color, dark) {
+  const { fill, on, text } = shades(color, dark);
   const values = {
-    bg: p.bg,
-    rail: p.rail,
-    ink: p.ink,
-    muted: p.muted,
-    line: p.line,
-    hover: p.hover,
-    accent: p.accent,
-    on: p.on,
-    brass: p.accent,
-    surface,
-    key: p.hover,
-    "color-surface-solid": surface,
-    "color-surface-top": surface,
-    "color-surface-bottom": surface,
-    "color-well": well,
-    "color-text": p.ink,
-    "color-text-2": p.muted,
-    "color-text-3": p.muted,
-    "color-line": p.line,
-    "color-fill": p.hover,
-    "color-fill-hover": p.line,
-    "color-primary": p.accent,
-    "color-accent": p.accent,
-    "color-sky": p.accent,
-    "color-on-light": p.on,
-    "color-ice": p.accent,
-    "color-outline": p.muted,
+    accent: fill,
+    on,
+    brass: text,
+    "color-primary": fill,
+    "color-accent": fill,
+    "color-sky": fill,
+    "color-indigo": fill,
+    "color-on-light": on,
+    "color-ice": text,
   };
   const lines = Object.entries(values).map(
     ([name, value]) => `--${name}:${value}!important;`,
   );
   return `:root:not(.island){${lines.join("")}}`;
+}
+// Before 1.2 a custom color also chose the background. Keep both as they were.
+function restore(mode, picked, old) {
+  if (isColor(picked))
+    return { mode: modes.includes(mode) ? mode : "system", color: picked };
+  if (mode === "custom" && isColor(old))
+    return { mode: light(old) < 0.045 ? "dark" : "light", color: old };
+  return { mode: modes.includes(mode) ? mode : "system", color: start };
 }
 
 let mode = "system";
@@ -143,19 +113,15 @@ const read = (name) => {
     return "";
   }
 };
-// The theme's own color: what buttons, the pointer dot and the glow use.
-const accent = () =>
-  mode === "custom"
-    ? palette(color).accent
-    : nativeTheme.shouldUseDarkColors
-      ? "#d5b36a"
-      : start;
+const isDark = () => nativeTheme.shouldUseDarkColors;
+// The color of the buttons, which the pointer dot shares.
+const accent = () => shades(color, isDark()).fill;
 // The notch island stays black. Marks drawn over other apps keep the one color
 // that is clear on any page, but Potato's pointer follows the theme.
 function sheet(url) {
   if (/\/island\.html$/.test(url)) return "";
   if (/\/overlay\.html$/.test(url)) return `:root{--color-dot:${accent()}}`;
-  return mode === "custom" ? css(color) : "";
+  return css(color, isDark());
 }
 async function paint(contents) {
   if (contents.isDestroyed()) return;
@@ -182,8 +148,7 @@ async function paint(contents) {
   }
 }
 function apply() {
-  nativeTheme.themeSource =
-    mode === "custom" ? (palette(color).dark ? "dark" : "light") : mode;
+  nativeTheme.themeSource = mode;
   for (const win of BrowserWindow.getAllWindows()) paint(win.webContents);
   tinted(accent());
 }
@@ -193,10 +158,13 @@ let tinted = () => {};
 function init(onChange, onAccent = tinted) {
   changed = onChange;
   tinted = onAccent;
-  const before = read("potato-theme.txt");
-  if (modes.includes(before)) mode = before;
-  const last = read("potato-color.txt");
-  if (isColor(last)) color = last.toLowerCase();
+  const last = restore(
+    read("potato-theme.txt"),
+    read("potato-button.txt"),
+    read("potato-color.txt"),
+  );
+  mode = last.mode;
+  color = last.color.toLowerCase();
   app.on("browser-window-created", (_, win) =>
     win.webContents.on("dom-ready", () => {
       styled.delete(win.webContents);
@@ -205,9 +173,7 @@ function init(onChange, onAccent = tinted) {
   );
   // On the system theme, day and night can change while Potato runs.
   nativeTheme.on("updated", () => {
-    for (const win of BrowserWindow.getAllWindows())
-      if (/\/overlay\.html$/.test(win.webContents.getURL()))
-        paint(win.webContents);
+    for (const win of BrowserWindow.getAllWindows()) paint(win.webContents);
     tinted(accent());
   });
   apply();
@@ -218,7 +184,7 @@ function save() {
   if (next === saved) return;
   saved = next;
   fs.writeFileSync(file("potato-theme.txt"), mode);
-  fs.writeFileSync(file("potato-color.txt"), color);
+  fs.writeFileSync(file("potato-button.txt"), color);
 }
 function setMode(value) {
   if (!modes.includes(value)) throw Error("Choose a theme.");
@@ -227,11 +193,10 @@ function setMode(value) {
   changed();
   save();
 }
-// Picking a color switches to it. A drag sends many; only the last is saved.
+// A drag sends many colors. Only the last is saved.
 function setColor(value) {
   if (!isColor(value)) throw Error("Choose a color.");
   color = value.toLowerCase();
-  mode = "custom";
   apply();
   clearTimeout(timer);
   timer = setTimeout(() => {
@@ -242,12 +207,7 @@ function setColor(value) {
     }
   }, 250);
 }
-const background = () =>
-  mode === "custom"
-    ? palette(color).bg
-    : nativeTheme.shouldUseDarkColors
-      ? "#121a16"
-      : "#faf7ef";
+const background = () => (isDark() ? "#000000" : "#ffffff");
 
 module.exports = {
   accent,
@@ -255,8 +215,10 @@ module.exports = {
   contrast,
   css,
   init,
-  palette,
+  restore,
   setColor,
   setMode,
-  state: () => ({ theme: mode, themeColor: color }),
+  shades,
+  start,
+  state: () => ({ theme: mode, themeColor: color, themeStart: start }),
 };

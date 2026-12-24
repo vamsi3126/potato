@@ -31,6 +31,7 @@ using System.Windows.Automation;
 
 public sealed class ControlInfo {
   public string id, role, name;
+  public string[] near;
   public bool? selected;
   public double x, y, width, height;
 
@@ -66,6 +67,9 @@ public sealed class ActiveWindow {
   readonly TreeWalker walker = TreeWalker.ControlViewWalker;
   readonly Stopwatch timer = Stopwatch.StartNew();
   int remaining = 512;
+  // Longer only while one named switch or card is looked for.
+  int limit = 600;
+  public void Longer() { limit = 1600; remaining = 1500; }
   AutomationElement target;
 
   static string Identity(AutomationElement element, string prefix) {
@@ -218,10 +222,47 @@ public sealed class ActiveWindow {
   }
 
   bool Done() {
-    return remaining <= 0 || timer.ElapsedMilliseconds >= 600 || controls.Count >= 96;
+    return remaining <= 0 || timer.ElapsedMilliseconds >= limit || controls.Count >= 96;
   }
 
-  public void Walk() { Visit(root, 0); }
+  public void Walk() { Visit(root, 0); Beside(); }
+
+  // A list of cards repeats the same buttons: every extension has "Details",
+  // and its switch is just "On". Give those the words of their own card, which
+  // stand between them and the same button of the card before. Something that
+  // is hidden or covered in between could belong to another card: stop there.
+  class Seen { public AutomationElement element; public ControlInfo row; public string text; }
+  readonly List<Seen> order = new List<Seen>();
+  void Beside() {
+    int names = 200;
+    for (int i = 0; i < order.Count; i++) {
+      var row = order[i].row;
+      if (row == null) continue;
+      bool state = row.role == "switch" || row.role == "checkbox";
+      if (!state && row.role != "button") continue;
+      int same = 0;
+      foreach (var other in controls) if (other.role == row.role && other.name == row.name) same++;
+      if (same < 2 && !(state && System.Text.RegularExpressions.Regex.IsMatch(row.name, @"^(on|off|enabled?|disabled?|toggle|switch)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) continue;
+      var texts = new List<string>();
+      for (int j = i - 1; j >= 0 && i - j <= 40; j--) {
+        var before = order[j];
+        if (before.element == null) break;
+        if (before.row != null) {
+          if (before.row.role == row.role && (state || before.row.name == row.name)) break;
+          continue;
+        }
+        if (--names < 0 || timer.ElapsedMilliseconds >= limit + 500) return;
+        if (before.text == null) before.text = before.element.Current.Name ?? "";
+        if (before.element.Cached.ControlType != ControlType.Text) {
+          if (state || before.text == row.name) break;
+          continue;
+        }
+        if (before.text.Trim().Length > 0 && before.text.Length <= 96) texts.Insert(0, before.text);
+      }
+      if (texts.Count > 12) texts.RemoveRange(12, texts.Count - 12);
+      row.near = texts.ToArray();
+    }
+  }
 
   // Only the browser's own tab strip is eligible. Never descend into a
   // document, where a page could expose an identical-looking tab control.
@@ -305,6 +346,42 @@ public sealed class ActiveWindow {
     }
     return null;
   }
+  // The keyboard in the browser's own developer tools, told by the address of
+  // the document around it. No website can have such an address.
+  public System.Collections.Hashtable ToolsFocus() {
+    var focused=AutomationElement.FocusedElement;
+    if(focused==null || focused.Current.ProcessId!=owner) return null;
+    bool inside=false;
+    var at=focused;
+    var page=focused;
+    for(int i=0;i<64 && at!=null && !inside;i++){
+      if(at.Current.ControlType==ControlType.Document){
+        object found;
+        string url=at.TryGetCurrentPattern(ValuePattern.Pattern,out found) ? ((ValuePattern)found).Current.Value : "";
+        inside=url.StartsWith("devtools://",StringComparison.Ordinal) ||
+          url.StartsWith("chrome://devtools/",StringComparison.Ordinal) ||
+          url.StartsWith("about:devtools-toolbox",StringComparison.Ordinal);
+        page=at;
+      }
+      at=walker.GetParent(at);
+    }
+    if(!inside) return null;
+    var result=new System.Collections.Hashtable();
+    object text;
+    bool field=Field(focused.Current.ControlType);
+    result["id"]=Identity(focused,window);
+    result["name"]=focused.Current.Name;
+    result["field"]=field;
+    var tabs=new List<string>();
+    foreach(AutomationElement tab in page.FindAll(TreeScope.Descendants, new AndCondition(
+        new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TabItem),
+        new PropertyCondition(SelectionItemPattern.IsSelectedProperty,true))))
+      if(tabs.Count<8) tabs.Add(tab.Current.Name);
+    result["tabs"]=tabs.ToArray();
+    result["value"]=field && !focused.Current.IsPassword && focused.TryGetCurrentPattern(ValuePattern.Pattern,out text)
+      ? ((ValuePattern)text).Current.Value : "";
+    return result;
+  }
   // Only use points hit-tested against this exact browser control, never
   // a webpage button. Try its inner edges if just the center is obscured.
   public int[] BrowserButton(bool reload) {
@@ -366,14 +443,40 @@ public sealed class ActiveWindow {
     return false;
   }
 
+  // The keyboard on the page itself, for a player that listens there. Never a
+  // text box, where the key would be written. Nothing is clicked.
+  public bool FocusPage() {
+    var page = root.FindFirst(TreeScope.Descendants, new AndCondition(
+      new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
+      new PropertyCondition(AutomationElement.IsOffscreenProperty, false)));
+    if (page == null || !Active()) return false;
+    for (int i = 0; i < 10; i++) {
+      var focused = AutomationElement.FocusedElement;
+      if (focused != null && focused.Current.ControlType != ControlType.Edit &&
+          focused.Current.ControlType != ControlType.ComboBox) {
+        for (var at = focused; at != null; at = walker.GetParent(at)) {
+          if (Automation.Compare(at, page)) return Active();
+          if (Automation.Compare(at, root)) break;
+        }
+      }
+      if (i == 0) page.SetFocus();
+      System.Threading.Thread.Sleep(30);
+    }
+    return false;
+  }
+
   void Visit(AutomationElement parent, int depth) {
     if (depth >= 32 || Done()) return;
     var node = walker.GetFirstChild(parent, cache);
     while (node != null && !Done()) {
       remaining--;
-      if (Allowed(node)) {
+      if (!Allowed(node)) {
+        if (Role(node.Cached.ControlType) != null) order.Add(new Seen());
+      } else {
         var row = Read(node);
         if (row != null) controls.Add(row);
+        if (row != null || node.Cached.ControlType == ControlType.Text || Role(node.Cached.ControlType) != null)
+          order.Add(new Seen { element = node, row = row });
         if (!Field(node.Cached.ControlType)) Visit(node, depth + 1);
       }
       if (Done()) return;
@@ -426,13 +529,14 @@ if ($request.tabs -or $request.lookup -or $request.player) {
   while ($null -ne $request) {
     try {
       if ($request.player) {
-        $writer.WriteLine((ConvertTo-Json -InputObject @{player=$view.FocusPlayer()} -Compress))
+        $found = if ($request.page) { $view.FocusPage() } else { $view.FocusPlayer() }
+        $writer.WriteLine((ConvertTo-Json -InputObject @{player=$found} -Compress))
       } elseif ($request.lookup) {
         if ($request.window) {
           if ($request.window -cne $view.window) { throw 'changed' }
           $view.Probe($request.x, $request.y)
         } else {
-          $view.Walk()
+          if ($request.longer) { $view.Longer() }; $view.Walk()
         }
         if (!$view.Active()) { throw 'changed' }
         $writer.WriteLine((ConvertTo-Json -InputObject $view -Depth 4 -Compress))
@@ -443,6 +547,17 @@ if ($request.tabs -or $request.lookup -or $request.player) {
         if ($request.probe -eq "reload") { $reload = $view.BrowserButton($true) }
         $address = $null
         if ($request.probe -eq "address") { $address = $view.AddressFocus() }
+        if ($request.probe -eq "tools") {
+          $tools = $view.ToolsFocus()
+          if (!$view.Active()) { throw 'changed' }
+          $writer.WriteLine((ConvertTo-Json -InputObject @{window=$view.window; tools=$tools} -Depth 4 -Compress))
+          $view = $null
+          $line = [Console]::ReadLine()
+          if ($null -eq $line) { exit 0 }
+          $request = ConvertFrom-Json -InputObject $line
+          $view = [ActiveWindow]::new($request.self)
+          continue
+        }
         $tabs = $view.Tabs($request.probe, $request.header)
         if (!$view.Active()) { throw 'changed' }
         $writer.WriteLine((ConvertTo-Json -InputObject @{window=$view.window; tabs=$tabs; newTab=$newTab; address=$address; reload=$reload} -Depth 5 -Compress))
@@ -462,7 +577,7 @@ if ($request.window) {
   if ($request.window -cne $view.window) { exit 1 }
   $view.Probe($request.x, $request.y)
 } else {
-  $view.Walk()
+  if ($request.longer) { $view.Longer() }; $view.Walk()
 }
 if (!$view.Active()) { exit 1 }
 $writer.WriteLine((ConvertTo-Json -InputObject $view -Depth 4 -Compress))
@@ -500,6 +615,13 @@ function item(value) {
     return null;
   const result = { id, name, role, x, y, width, height };
   if (typeof value.selected === "boolean") result.selected = value.selected;
+  // The words of its card. They are no part of the control's identity.
+  const near = []
+    .concat(value.near ?? [])
+    .map(cleanName)
+    .filter(Boolean);
+  if (near.length)
+    Object.defineProperty(result, "near", { value: near.slice(0, 12) });
   return result;
 }
 
@@ -515,7 +637,10 @@ function snapshotData(value) {
   return { window: value.window, controls };
 }
 
-function sameTarget(reply, window, expected) {
+// `moved`: the control was looked up at the exact click point. A card that
+// grows under the pointer is still the same control there.
+const place = new Set(["x", "y", "width", "height"]);
+function sameTarget(reply, window, expected, moved = false) {
   if (
     reply?.window !== window ||
     !Array.isArray(reply.controls) ||
@@ -525,7 +650,9 @@ function sameTarget(reply, window, expected) {
   const current = item(reply.controls[0]);
   return (
     current &&
-    Object.keys(expected).every((key) => current[key] === expected[key])
+    Object.keys(expected).every(
+      (key) => (moved && place.has(key)) || current[key] === expected[key],
+    )
   );
 }
 
@@ -562,12 +689,13 @@ function openHelper(start) {
 
 function createAdapter(start = process.platform === "win32" && spawn, reader) {
   function run(method, options) {
-    const { window, control, signal, check, point } = options ?? {};
+    const { window, control, signal, check, point, longer } = options ?? {};
     const reading = method === "snapshot",
       press = method === "press";
     const failure = reading ? null : false;
     if (!start || signal?.aborted) return Promise.resolve(failure);
     const request = { self: process.pid };
+    if (reading && longer) request.longer = true;
     let expected;
     if (!reading) {
       expected = item(control);
@@ -592,7 +720,7 @@ function createAdapter(start = process.platform === "win32" && spawn, reader) {
             ? failure
             : reading
               ? snapshotData(reply)
-              : sameTarget(reply, window, expected),
+              : sameTarget(reply, window, expected, !!point),
         );
     }
 
@@ -641,7 +769,10 @@ function createAdapter(start = process.platform === "win32" && spawn, reader) {
             buffer = "";
             if (reading) return (result = snapshotData(reply));
             if (confirmed) return (result = reply === true);
-            if (signal?.aborted || !sameTarget(reply, window, expected))
+            if (
+              signal?.aborted ||
+              !sameTarget(reply, window, expected, !press && !!point)
+            )
               return cancel();
             if (!press) return (result = true);
 
@@ -676,8 +807,13 @@ function createAdapter(start = process.platform === "win32" && spawn, reader) {
 
 // Start compilation on a partial utterance, without inspecting any window.
 // Keep the reader warm for consecutive tabs. It never issues input itself.
-function tabReader() {
+function tabReader(start = spawn) {
   let child, pending, timer;
+  const queue = [];
+  function close() {
+    for (const drop of queue.splice(0)) drop(null);
+    stop();
+  }
   function stop() {
     clearTimeout(timer);
     const running = child;
@@ -688,7 +824,7 @@ function tabReader() {
   function prepare() {
     clearTimeout(timer);
     if (!child) {
-      const running = (child = openHelper(spawn));
+      const running = (child = openHelper(start));
       const failed = () => {
         if (running === child) stop();
       };
@@ -708,8 +844,28 @@ function tabReader() {
     timer = setTimeout(stop, 30000);
     timer.unref();
   }
+  // One request at a time. Another one waits for its turn, not longer than it
+  // may take itself, and leaves the running request alone if it gives up.
   function query(request, signal, limit = 3500) {
-    if (signal?.aborted || pending) return Promise.resolve(null);
+    if (signal?.aborted) return Promise.resolve(null);
+    if (!pending && !queue.length) return ask(request, signal, limit);
+    return new Promise((resolve) => {
+      const leave = (value) => {
+        clearTimeout(late);
+        signal?.removeEventListener("abort", giveUp);
+        const at = queue.indexOf(next);
+        if (at >= 0) queue.splice(at, 1);
+        resolve(value);
+      };
+      const giveUp = () => leave(null);
+      const next = (value) =>
+        leave(value === null ? null : ask(request, signal, limit));
+      const late = setTimeout(giveUp, limit);
+      signal?.addEventListener("abort", giveUp, { once: true });
+      queue.push(next);
+    });
+  }
+  function ask(request, signal, limit) {
     prepare();
     return new Promise((resolve) => {
       const timeout = setTimeout(stop, limit);
@@ -719,6 +875,8 @@ function tabReader() {
         signal?.removeEventListener("abort", stop);
         pending = null;
         resolve(value);
+        // After whoever waited for this answer has seen it.
+        setImmediate(() => !pending && queue[0]?.());
       };
       child.stdin.write(JSON.stringify(request) + "\n");
     });
@@ -727,15 +885,16 @@ function tabReader() {
     return query({ self: process.pid, tabs: true, probe, header });
   }
   // Put the keyboard on the YouTube player in the front window.
-  async function player(signal) {
+  // On another video site, put it on the page.
+  async function player(signal, page = false) {
     const reply = await query(
-      { self: process.pid, player: true },
+      { self: process.pid, player: true, ...(page && { page }) },
       signal,
       5000,
     );
     return reply?.player === true;
   }
-  return { prepare, read, query, player, stop };
+  return { prepare, read, query, player, stop: close };
 }
 // Reuse only the read-only process within a command. A new ActiveWindow
 // and hit test are required for every lookup. Invokes stay one-shot.

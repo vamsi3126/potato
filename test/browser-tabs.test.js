@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { local, validate } = require("../app/commands");
 const {
   closeTabs,
+  tabCommand,
   targets,
   browserName,
   moveTabPointer,
@@ -151,6 +152,86 @@ test("a window switch, a blocked button or cancellation prevents input", async (
   };
   await assert.rejects(closeTabs({ text: "all" }, options), /Cancelled/);
   assert.deepEqual(clicks, []);
+});
+test("closing the last tab is done when its window is gone", async () => {
+  const { options, state } = fixture();
+  state.tabs = [state.tabs.find((t) => t.selected)];
+  let closing = false,
+    looks = 0;
+  options.delay = async () => {};
+  options.click = () => {
+    closing = true;
+  };
+  // The window fades out: it is no longer in front, but not gone yet either.
+  options.check = () => {
+    if (closing) throw Error("Browser focus changed. Stopped.");
+  };
+  options.windowClosed = () => closing && ++looks > 6;
+  assert.equal(await closeTabs({ text: "current" }, options), "Closed 1 tab");
+});
+test("a tab bar that is missing for a moment after the click is no failure", async () => {
+  const { options, state } = fixture();
+  const { read } = options.reader;
+  let empty = 0;
+  const { click } = options;
+  options.delay = async () => {};
+  options.click = (point) => {
+    click(point);
+    empty = 4;
+  };
+  options.reader.read = () => (empty-- > 0 ? null : read());
+  assert.equal(await closeTabs({ text: "current" }, options), "Closed 1 tab");
+  assert.equal(state.tabs.length, 3);
+});
+test("without a reachable X the browser's own key closes the current tab once", async () => {
+  const { options, state, clicks } = fixture();
+  let keys = 0;
+  options.shortcut = async () => {
+    keys++;
+    return "Closed 1 tab";
+  };
+  state.tabs[1].close = null;
+  assert.equal(await closeTabs({ text: "current" }, options), "Closed 1 tab");
+  // In full screen there is no tab bar at all.
+  options.reader.read = () => ({ window: "browser", tabs: [] });
+  assert.equal(await closeTabs({ text: "current" }, options), "Closed 1 tab");
+  assert.equal(keys, 2);
+  // Other tabs can't be closed with that key.
+  await assert.rejects(closeTabs({ text: "others" }, options), /tab bar/);
+  // After a click the key would close a second tab.
+  const second = fixture();
+  second.options.delay = async () => {};
+  second.options.shortcut = options.shortcut;
+  second.options.click = () => {};
+  await assert.rejects(
+    closeTabs({ text: "current" }, second.options),
+    (error) => error.clicked && /still looks open/.test(error.message),
+  );
+  assert.equal(keys, 2);
+  assert.deepEqual(clicks, []);
+});
+test("a tab that could not be closed may be tried again, a closed one not", () => {
+  const { Attempts } = require("../app/evidence");
+  const attempts = new Attempts();
+  const step = { action: "close_tab", text: "current" };
+  attempts.claim(step);
+  attempts.release();
+  attempts.claim(step);
+  assert.throws(() => attempts.claim(step), /Duplicate/);
+  // It ends without "I couldn't confirm the last action".
+  assert.equal(attempts.unknown, false);
+});
+test("the current tab in Chrome is understood", () => {
+  for (const [text, browser] of [
+    ["close the current tab in chrome", "chrome"],
+    ["close this tab in google chrome", "chrome"],
+    ["close the current tab", undefined],
+  ])
+    assert.deepEqual(tabCommand(text), {
+      action: "close_tab",
+      text: "current",
+      ...(browser && { browser }),
+    });
 });
 test("an unsaved work dialog never causes repeat input", async () => {
   const { options } = fixture();

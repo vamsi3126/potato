@@ -131,7 +131,6 @@ function colorPicker(current, change) {
     h(".lab", null, tr("Any color. Move the pen over the shades.")),
     h(".shadeBox", null, field, pen),
     range,
-    tip(tr("A dark shade makes a dark window. Any other makes a light one.")),
   );
   paint(current);
   return node;

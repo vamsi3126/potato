@@ -118,11 +118,13 @@ const connect = (connection, model) =>
 const section = (name, title, detail, props) =>
   opens(title, detail, () => go(name), { ...props, "data-page": name });
 
+const voiceTitle = () =>
+  prefs.outputVoices.find((v) => v.value === prefs.outputVoice).title;
+
 const themeNames = {
   light: "Light",
   dark: "Dark",
   system: "System",
-  custom: "Custom",
 };
 
 // The dot changes while the slider moves, so its size can be seen at once.
@@ -139,21 +141,72 @@ function cursorSlider() {
     quietly((value) => set("cursorSize", value))(Number(range.value));
   return h("label.cursorSize", null, h("span", null, tr("Cursor size")), range);
 }
+// Three ready sizes, or any size with the sliders or the island's own corner.
+const islandSizes = {
+  Small: { width: 270, height: 90 },
+  Medium: { width: 300, height: 101 },
+  Large: { width: 420, height: 136 },
+};
+function islandSlider(side, label) {
+  const { least, most } = prefs.islandSizes[side];
+  const value = h("span", null, String(resting[side]));
+  const range = h("input", {
+    type: "range",
+    min: String(least),
+    max: String(most),
+    "aria-label": tr(label),
+  });
+  range.value = resting[side];
+  range.oninput = () => {
+    const next = { ...resting, [side]: Number(range.value) };
+    sizeTo(next.width, next.height);
+    value.textContent = range.value;
+  };
+  range.onchange = () => quietly(saveIsland)();
+  return h("label.cursorSize", null, h("span", null, tr(label)), range, value);
+}
 const pages = {
+  dimensions() {
+    const names = Object.keys(islandSizes);
+    const pick = attempt((name) => {
+      setIsland(islandSizes[name]);
+      return saveIsland();
+    });
+    return [
+      segments(
+        tr("Dimensions"),
+        names.map((name) => [name, tr(name)]),
+        names.find(
+          (name) =>
+            islandSizes[name].width === resting.width &&
+            islandSizes[name].height === resting.height,
+        ),
+        pick,
+      ),
+      islandSlider("width", "Width"),
+      islandSlider("height", "Height"),
+      tip(tr("You can also pull the island’s bottom right corner.")),
+      btn("sec", tr("Use the standard size"), () =>
+        pick("Medium").catch(() => {}),
+      ),
+    ];
+  },
   themes() {
-    const custom = h("div");
+    const color = h("div");
+    const pick = async (value) =>
+      Object.assign(prefs, await sky.invoke("set", "themeColor", value));
     const show = () =>
-      custom.replaceChildren(
-        ...(prefs.theme === "custom"
-          ? [
-              colorPicker(prefs.themeColor, async (color) => {
-                Object.assign(
-                  prefs,
-                  await sky.invoke("set", "themeColor", color),
-                );
-              }),
-            ]
-          : [tip(tr("Choose Custom to color Potato any way you like."))]),
+      color.replaceChildren(
+        h(".lab", null, tr("Button color")),
+        colorPicker(prefs.themeColor, pick),
+        btn(
+          "sec",
+          tr("Use green"),
+          attempt(async () => {
+            await pick(prefs.themeStart);
+            show();
+          }),
+        ),
       );
     show();
     return [
@@ -163,12 +216,56 @@ const pages = {
         prefs.theme,
         attempt(async (value) => {
           Object.assign(prefs, await sky.invoke("set", "theme", value));
-          show();
           refresh();
         }),
       ),
-      custom,
+      color,
       ...(prefs.platform === "win32" ? [cursorSlider()] : []),
+    ];
+  },
+  voices() {
+    const { owner } = prefs;
+    const known = owner?.enrolled || owner?.broken;
+    return [
+      owner?.supported && h(".lab", null, tr("Input voice")),
+      owner?.supported &&
+        known &&
+        toggles(
+          tr("Only my voice"),
+          tr(
+            owner.broken
+              ? "Your voiceprint can’t be read. Teach it again."
+              : "Potato ignores everyone else",
+          ),
+          owner.on,
+          attempt((on) =>
+            sky.invoke("ownerVoice", on ? "on" : "off").then(applyPrefs),
+          ),
+        ),
+      owner?.supported &&
+        opens(
+          tr(known ? "Teach it again" : "Teach Potato your voice"),
+          tr("Read five short lines aloud"),
+          () => sky.invoke("ownerVoice", "teach").catch(fail),
+        ),
+      h(".lab", null, tr("Output voice")),
+      choices(
+        tr("Output voice"),
+        prefs.outputVoices.map((v) => ({
+          value: v.value,
+          title: tr(v.title),
+          detail: tr(v.detail),
+        })),
+        prefs.outputVoice,
+        attempt((value) => set("outputVoice", value)),
+      ),
+      tip(
+        tr(
+          prefs.provider === "gemini"
+            ? "You hear the new voice in your next conversation."
+            : "Your AI replies in text, so the closest Windows voice reads it. Gemini Live sounds more natural.",
+        ),
+      ),
     ];
   },
   main() {
@@ -188,6 +285,11 @@ const pages = {
               })
             : tr("Turned into text on {computer}", { computer: here() }),
       ),
+      section(
+        "voices",
+        tr("Voices"),
+        tr("{voice} answers", { voice: tr(voiceTitle()) }),
+      ),
       section("ask", tr("Ask before"), tr(askNames[prefs.reviewMode])),
       section(
         "access",
@@ -203,6 +305,11 @@ const pages = {
           { warn: !prefs.shortcutKeys.length && !prefs.shortcutFixed },
         ),
       section("themes", tr("Themes"), tr(themeNames[prefs.theme])),
+      section(
+        "dimensions",
+        tr("Dimensions"),
+        resting.width + " × " + resting.height,
+      ),
       prefs.platform !== "linux" &&
         row(
           tr("Show Potato in"),
@@ -228,7 +335,6 @@ const pages = {
       section("more", tr("More"), "", {
         value: tr("Version {version}", { version: prefs.version }),
       }),
-      h(".fold", null, round("", tr("Hide options"), "up", closeSettings)),
     ];
   },
   ai() {
@@ -602,11 +708,13 @@ const titles = {
   models: ["More models", "ai"],
   switch: ["Switch AI", "ai"],
   voice: ["Voice", "main"],
+  voices: ["Voices", "main"],
   language: ["Language", "voice"],
   ask: ["Ask before", "main"],
   access: ["Access", "main"],
   shortcut: ["Shortcut", "main"],
   themes: ["Themes", "main"],
+  dimensions: ["Dimensions", "main"],
   more: ["More", "main"],
   instructions: ["Instructions", "more"],
   updates: ["Updates", "more"],
@@ -705,13 +813,23 @@ async function recordShortcut() {
   window.addEventListener("keydown", onShortcutKey, true);
 }
 
-// Draw a page under its title. The main page keeps the bar on top instead.
+// Draw a page under its title. The main page also
+// keeps the bar on top, and its Back closes Settings.
 function draw1(title, back, ...nodes) {
   const main = !title;
-  panel.classList.toggle("paged", !main);
+  // The island stays in view while its size is chosen.
+  measuring = title === "Dimensions";
+  panel.classList.toggle("paged", !main && !measuring);
   $("settings").replaceChildren(
     ...(main
-      ? []
+      ? [
+          h(
+            ".head",
+            null,
+            round("", tr("Back"), "back", closeSettings),
+            h("span", { role: "heading", "aria-level": "1" }, tr("Settings")),
+          ),
+        ]
       : [
           h(
             ".head",
@@ -721,6 +839,15 @@ function draw1(title, back, ...nodes) {
               "span",
               { role: "heading", "aria-level": "1", tabindex: "-1" },
               tr(title),
+            ),
+            round(
+              "",
+              tr("Hide options"),
+              "up",
+              () => {
+                closeSettings();
+              },
+              { style: "margin-left:auto" },
             ),
           ),
         ]),
@@ -775,6 +902,7 @@ function closeSettings() {
   stopRecording();
   $("settings").hidden = true;
   $("settings").replaceChildren();
+  measuring = false;
   panel.classList.remove("paged");
   page = "";
   refresh();
@@ -790,11 +918,13 @@ function settingsBack() {
 function applyPrefs(next) {
   const before = prefs?.theme;
   prefs = next;
+  if (prefs.island && !sizing) setIsland(prefs.island);
   input.lang = prefs.language === "auto" ? "" : prefs.language;
   refresh();
   if (
     !page ||
     recording ||
+    sizing ||
     ["instructions", "models", "language"].includes(page) ||
     // Keep the pen where it is while its colors change.
     (page === "themes" && before === prefs.theme)
@@ -809,8 +939,11 @@ function applyPrefs(next) {
   list()[at]?.focus({ preventScroll: true });
 }
 
-$("options").onclick = () =>
-  $("settings").hidden ? openSettings() : closeSettings();
+$("options").onclick = () => {
+  if (!$("settings").hidden) return closeSettings();
+  // Listening and work go on behind the options.
+  openSettings();
+};
 sky
   .invoke("settings")
   .then(async (saved) => {

@@ -5,19 +5,20 @@
 }
 :root {
   color-scheme: light;
-  --bg: #faf7ef;
-  --rail: #f2ecdd;
-  --ink: #1f2d26;
-  --muted: #5a665c;
-  --line: #ddd4bf;
-  --hover: #ebe3d0;
-  --accent: #1f4d3a;
-  --on: #fbf8ef;
-  --brass: #8c6a24;
+  --bg: white;
+  --rail: #f1f1f1;
+  --ink: #161616;
+  --muted: #5c5c5c;
+  --line: #d6d6d6;
+  --hover: #e6e6e6;
+  --accent: #35c98a;
+  --on: #04251a;
+  --brass: #14734b;
   --good: #1f6b4a;
   --bad: #a8352b;
-  --off: #8b9288;
-  --shadow: #3b2f1014;
+  --off: #8c8c8c;
+  --shade: color-mix(in srgb, var(--ink) 15%, var(--bg));
+  --shadow: #00000014;
   --title: "Sitka Display", Georgia, serif;
   --text: "Sitka Text", Georgia, serif;
   --small: 13px;
@@ -31,18 +32,19 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #121a16;
-    --rail: #1b2621;
-    --ink: #f1ecdc;
-    --muted: #a9b3a6;
-    --line: #2f3d35;
-    --hover: #26332c;
-    --accent: #d5b36a;
-    --on: #1b1a10;
-    --brass: #d5b36a;
+    --bg: black;
+    --rail: #1c1c1c;
+    --ink: white;
+    --muted: #b4b4b4;
+    --line: #3a3a3a;
+    --hover: #2b2b2b;
+    --accent: #35c98a;
+    --on: #04251a;
+    --brass: #35c98a;
     --good: #8fcfa6;
     --bad: #ff9a8c;
-    --off: #66736a;
+    --off: #6b6b6b;
+    --shade: color-mix(in srgb, var(--ink) 27%, var(--bg));
     --shadow: #0005;
   }
 }
@@ -133,12 +135,25 @@ body > header {
   height: 70px;
   padding: 0 28px;
   border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--shade), var(--rail));
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#back {
+  padding: 8px;
 }
 body > header strong {
   display: flex;
   align-items: center;
   gap: 10px;
   font: 400 24px var(--title);
+}
+/* Potato keeps its own color in every theme. */
+body > header .face path {
+  fill: #d9a35f;
 }
 body > header strong svg {
   width: 27px;
@@ -194,6 +209,7 @@ footer {
   height: 54px;
   padding: 0 28px;
   border-top: 1px solid var(--line);
+  background: var(--rail);
   color: var(--muted);
   font-size: var(--small);
 }
@@ -553,7 +569,7 @@ form:focus-within {
 #send {
   padding: 8px;
   border: 0;
-  color: var(--accent);
+  color: var(--brass);
 }
 #send svg {
   width: 22px;
@@ -561,7 +577,7 @@ form:focus-within {
 }
 .wake {
   margin-top: 22px;
-  color: var(--accent);
+  color: var(--brass);
 }
 @media (max-height: 690px) {
   #mic {
@@ -734,7 +750,7 @@ input[type="checkbox"]:disabled {
 }
 #tasks summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--brass);
 }
 #tasks details b {
   display: block;
@@ -743,7 +759,7 @@ input[type="checkbox"]:disabled {
 #suggested button {
   margin-top: 8px;
   border-radius: var(--soft);
-  color: var(--accent);
+  color: var(--brass);
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -752,7 +768,7 @@ input[type="checkbox"]:disabled {
   padding: 1px 9px;
   border-radius: var(--pill);
   background: var(--rail);
-  color: var(--accent);
+  color: var(--brass);
   font-size: var(--small);
 }
 .jobState {
@@ -776,6 +792,11 @@ time {
   color: var(--muted);
   font-size: var(--small);
   font-variant-numeric: tabular-nums;
+}
+/* Only the chats on screen are laid out. */
+#chats div {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 78px;
 }
 #chats p {
   margin: 6px 0 0;
@@ -808,6 +829,47 @@ dialog::backdrop {
 }
 dialog[open] {
   animation: page 260ms var(--ease);
+}
+#teach {
+  width: 480px;
+  text-align: center;
+}
+#teachDots {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+#teachDots li {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--brass);
+  border-radius: 50%;
+  transition: width 200ms var(--ease);
+}
+#teachDots .now {
+  width: 26px;
+  border-radius: var(--pill);
+}
+#teachDots .done {
+  background: var(--brass);
+}
+#teachLine {
+  min-height: 74px;
+  margin: 20px 0 8px;
+  color: var(--ink);
+  font: calc(var(--lead) * 1.45) / 1.45 var(--title);
+}
+#teachText {
+  color: var(--muted);
+}
+#teach meter {
+  width: 100%;
+}
+#teach .buttons {
+  justify-content: center;
 }
 #toast {
   position: fixed;
@@ -942,7 +1004,7 @@ dialog[open] {
   grid-column: 1 / -1;
 }
 #keys em {
-  color: var(--accent);
+  color: var(--brass);
   font-size: var(--small);
   font-style: normal;
   margin-left: 10px;

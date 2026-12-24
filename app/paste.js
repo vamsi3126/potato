@@ -119,4 +119,10 @@ async function paste(
   }
   if (!restored) throw Error("Couldn’t put your clipboard back.");
 }
-module.exports = { paste, MARK };
+// Editors add their own indentation and brackets to typed code, and Enter can
+// accept a suggestion, so code with several lines is pasted as it is.
+const editors =
+  /^(?:code(?: - insiders)?|cursor|windsurf|vscodium|zed|idea64|pycharm64|webstorm64|studio64|devenv|notepad\+\+|sublime_text)(?:\.exe)?$/i;
+const pastesCode = (text, app, browser) =>
+  /\r?\n[^\r\n]/.test(text) && (!!browser || editors.test(app?.id || ""));
+module.exports = { paste, pastesCode, MARK };

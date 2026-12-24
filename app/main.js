@@ -94,7 +94,7 @@ const {
 } = require("./providers");
 const { setOption } = require("./options");
 const { checkKey, inspectServer } = require("./connections");
-const { trouble, unanswered, unsure } = require("./trouble");
+const { connectReply, trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
 const { watchDoubleSpace } = require("./double-space");
@@ -107,7 +107,12 @@ const { Presence } = require("./presence");
 const { normalizeBaseUrl } = require("./gateway-url");
 const { Updates } = require("./updates");
 const { permissions, requestMicrophone, OldAccess } = require("./permissions");
-const { compact, BarBounds } = require("./bar-bounds");
+const {
+  compact,
+  island: islandLimits,
+  islandSize,
+  BarBounds,
+} = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
 const {
   Guard,
@@ -124,10 +129,24 @@ const {
   closeTabs,
   openTab,
   navigateTab,
+  emptyTab,
   moveTabPointer,
 } = require("./browser-tabs");
+const {
+  Player,
+  videoPage,
+  asksPause,
+  aboutVideo,
+  wrongAboutVideo,
+  describe: describeVideo,
+} = require("./player");
 const { checkOpened, knownWindow, matchesApp } = require("./open-check");
-const { Desktop, taskbarButton } = require("./desktop-state");
+const {
+  Desktop,
+  taskbarButton,
+  strayTaskbar,
+  onTaskbar,
+} = require("./desktop-state");
 const { Journal } = require("./journal");
 // Potato's own windows are never in the list.
 const ownNames = () =>
@@ -157,7 +176,13 @@ const {
 const { Layouts, layoutArea } = require("./layout");
 const { StopKey } = require("./stop-key");
 const { desktopRequest: basicDesktop } = require("./desktop-voice");
-const { planRequest, heading, uncertain, resumable } = require("./task-plan");
+const {
+  planRequest,
+  heading,
+  uncertain,
+  resumable,
+  unresolved,
+} = require("./task-plan");
 const { identify, closeVision } = require("./visual-target");
 const { glide, track, pageWheel, clickReload } = require("./pointer-tracking");
 const { ContextMemory } = require("./context-memory");
@@ -179,6 +204,7 @@ const studio = new Studio();
 const choice = new (require("./control-choice").ControlChoice)();
 const desktopRequest = (text) =>
   choice.match(text) ||
+  (!numbers.active && profileChoice.match(text)) ||
   studio.parse(text) ||
   studio.prefer(planRequest(text) || basicDesktop(text), text);
 let planProgress,
@@ -191,11 +217,148 @@ function showPlan(value) {
 const layouts = new Layouts();
 const { TaskFiles, windowsChooser, gmailURL } = require("./task-files");
 const taskFiles = new TaskFiles((name) => app.getPath(name));
+// Files and folders in File Explorer, by their exact name.
+const { Files, fileAction, blindDelete, pick } = require("./files");
+const explorer = new Files();
+const inExplorer = () =>
+  process.platform === "win32" && /^explorer\.exe$/i.test(frontApp()?.id || "");
+async function workOnFiles(step) {
+  if (process.platform !== "win32")
+    throw Error("Use the file manager on the screen instead.");
+  const token = epoch;
+  const { signal } = guard;
+  await stepBack();
+  const result = await fileAction(step, async (request) => {
+    if (token !== epoch) throw Error("Cancelled");
+    if (request.op !== "list") {
+      if (reviewMode() !== "never" && !["open", "select"].includes(request.op))
+        await allowFiles(request);
+      if (token !== epoch) throw Error("Cancelled");
+      status(
+        tr("Working on {name}", {
+          name: request.names.join(", ").slice(0, 60),
+        }),
+      );
+      // Recycling a large folder takes Windows a while.
+      live?.typingPause?.(240000);
+    }
+    return explorer.ask(request, signal);
+  });
+  if (token !== epoch) throw Error("Cancelled");
+  if (step.op !== "list") {
+    acted = true;
+    rememberAction(result.replace(/\. (?:Checked|The screen).*$/, ""));
+    await delay(300);
+  }
+  return result;
+}
+async function allowFiles({ op, names, to, known }) {
+  const { response } = await dialog.showMessageBox({
+    type: "question",
+    message: tr("Allow this change to your files?"),
+    detail:
+      op.replace("_", " ") +
+      ": " +
+      names.join(", ").slice(0, 600) +
+      (to || known ? " → " + (to || known) : ""),
+    buttons: [tr("Allow"), tr("Cancel")],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response) throw Error("The user did not allow it. Nothing was done.");
+}
+// A click aimed at a name in File Explorer goes to that item in the list, never
+// to a tab or the address bar with nearly the same name.
+async function clickFile(step) {
+  if (!step?.action?.includes("click") || !step.target || !inExplorer()) return;
+  const view = await explorer.ask({ op: "list" }, guard.signal);
+  const { item } = view?.items ? pick(view.items, step.target) : {};
+  if (!item) return;
+  const text = item.name + (item.folder ? " folder" : " file");
+  if (step.action === "double_click")
+    return workOnFiles({ op: "open", text }).catch((error) => {
+      if (/program or a shortcut/.test(error.message)) return;
+      throw error;
+    });
+  const result = await workOnFiles({ op: "select", text });
+  return step.action === "right_click"
+    ? result + " Press shift+f10 for its menu."
+    : result;
+}
+// The picture Potato made last, for "make it blue".
+let lastPicture;
+async function drawPicture(step) {
+  const token = epoch;
+  const { signal } = guard;
+  attempts.claim(step);
+  try {
+    let source;
+    if (step.edit) {
+      const bytes =
+        lastPicture &&
+        (await fs.promises.readFile(lastPicture.file).catch(() => null));
+      if (!bytes)
+        throw Error(
+          "There is no picture to change. Describe the whole picture without edit.",
+        );
+      source = { bytes, type: lastPicture.mime };
+    }
+    // A picture takes longer than any other step.
+    live?.typingPause?.(90000);
+    status(tr("Drawing your picture"));
+    const { createPicture, pictureName } = require("./picture");
+    const made = await createPicture({
+      prompt: step.text,
+      source,
+      key: readKey("gemini", config, safeStorage, providerEnv),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+    });
+    if (token !== epoch) throw Error("Cancelled");
+    const file = await taskFiles.keep(
+      made.bytes,
+      pictureName(step.text),
+      made.type,
+      signal,
+    );
+    lastPicture = { file, mime: made.mime };
+    const failed = await shell.openPath(file);
+    if (token !== epoch) throw Error("Cancelled");
+    const saved = "in Pictures/Potato as " + path.basename(file);
+    rememberAction("Made a picture, saved " + saved);
+    return failed
+      ? "The picture was made and saved " + saved + ", but couldn't be opened."
+      : "The picture was made, saved " +
+          saved +
+          " and opened. The screen changed. Don't make it again.";
+  } catch (error) {
+    attempts.release();
+    if (error?.name === "TimeoutError")
+      throw Error("Google took too long. No picture was saved.");
+    throw error;
+  }
+}
 const { Numbers, numberCommand } = require("./controls/numbers");
 const { platformAccess } = require("./controls/platform");
 const { volumePresses, youtubeTitle } = require("./volume");
-const { websiteFor } = require("./open-request");
-const { keysTarget, chords, programOf, label } = require("./app-keys");
+const { websiteFor, notLive } = require("./open-request");
+const { browserPage, openInner } = require("./browser-pages");
+const { openTools } = require("./browser-tools");
+const {
+  profileDirectory,
+  ProfileChoice,
+  opensChrome,
+  asksProfile,
+  opensAnyProfile,
+} = require("./chrome-profiles");
+const profileChoice = new ProfileChoice();
+const videoPlayer = new Player();
+const {
+  keysTarget,
+  keysRequest,
+  chords,
+  programOf,
+  label,
+} = require("./app-keys");
 const { pointTarget } = require("./controls/map");
 const { closeLabelWorker } = require("./pointing");
 const { romanize } = require("./hinglish");
@@ -206,7 +369,7 @@ const {
   reviewing,
   reviewCount,
 } = require("./controls/review");
-const { paste } = require("./paste");
+const { paste, pastesCode } = require("./paste");
 const { portalDisplay, portalSource } = require("./gnome");
 const { Login, LOGIN_FLAG } = require("./login");
 const {
@@ -455,6 +618,14 @@ function end(kind, data) {
   // The practice in setup moves on when a request has worked.
   setup?.ended(kind);
 }
+// Potato answers that an AI is needed. It isn't a finished request, so it
+// doesn't count in setup's practice and isn't kept with the chats.
+function askToConnect(answer) {
+  ui("end", { kind: "reply", ...answer });
+  // The main window shows the words too, not only that there is a reply.
+  hub?.notify("reply", answer.text);
+  hub?.speakReply(answer.text);
+}
 // Messages reach us translated. Keep the original to tell what went wrong.
 const originals = new Map();
 const trace = (text, values) => {
@@ -492,15 +663,15 @@ function problem(message) {
       left: { label: tr("Stop"), act: "dismiss" },
       right: { label: tr("Carry on"), act: "carry" },
     });
-  end(
-    "notice",
-    trouble(message, {
-      original,
-      connection: provider(),
-      platform: process.platform,
-      tr,
-    }),
-  );
+  const page = trouble(message, {
+    original,
+    connection: provider(),
+    platform: process.platform,
+    tr,
+  });
+  const answer = connectReply(page.id, { connection: provider(), tr });
+  if (answer) askToConnect(answer);
+  else end("notice", page);
 }
 const primary = () => screen.getPrimaryDisplay();
 // On GNOME the person picks which display to share.
@@ -748,6 +919,7 @@ function change(name, value) {
   if (
     [
       "language",
+      "outputVoice",
       "preferences",
       "speed",
       "localVoice",
@@ -775,6 +947,8 @@ function settings() {
     ...theme.state(),
     cursorSize: cursorSize(),
     cursorSizes: dotSizes,
+    island: islandSize(config.island),
+    islandSizes: islandLimits,
     version: app.getVersion(),
     packaged: app.isPackaged,
     automaticUpdates: config.automaticUpdates === true,
@@ -792,6 +966,13 @@ function settings() {
     language: languageCode(config.language),
     languages: languageCatalog(),
     preferences: config.preferences || "",
+    outputVoice: chosenVoice(config.outputVoice),
+    outputVoices: Object.entries(voices).map(([value, voice]) => ({
+      value,
+      title: voice.title,
+      detail: voice.detail,
+    })),
+    owner: owner?.state(),
     slow: !!config.slow,
     reviewMode: reviewMode(),
     shareControls: sharesControls(config, provider()),
@@ -869,6 +1050,22 @@ handle("openLink", (address) => {
   return shell.openExternal(url.href);
 });
 handle("openSetup", (step) => setup.open(step));
+// Learning a voice happens in the main window, which has the lines to read.
+handle("ownerVoice", (action) => {
+  if (!owner?.supported || !hub) throw Error("Voice matching isn’t available.");
+  if (action === "teach") {
+    stop();
+    hub.show();
+    hub.notify("teach");
+  } else if (action === "on" || action === "off") {
+    stop();
+    owner.set(action === "on");
+    // The listener starts again with or without the sound of each phrase.
+    hub.halt();
+  } else throw Error("Choose on or off.");
+  refreshSettings();
+  return settings();
+});
 // Setup reports where it is. Once somebody reaches the practice, Potato is
 // ready to use, so closing the window there doesn't start it over next time.
 const onboard = (next) => ({
@@ -1118,13 +1315,68 @@ handle("testAccess", async () => {
   return state;
 });
 const layout = new BarBounds();
+let sliding;
+// Potato moves itself when told where. It glides there, unless Windows is set
+// to show less motion.
+async function moveItself(where) {
+  arrive();
+  const from = bar.getBounds();
+  const { workArea } = screen.getDisplayMatching(from);
+  const to = layout.send(
+    workArea,
+    where,
+    islandSize(config.island),
+    screen.getCursorScreenPoint(),
+  );
+  if (bar.isVisible() && !calmMotion()) {
+    const started = performance.now();
+    await new Promise((resolve) => {
+      const timer = setInterval(() => {
+        const part = Math.min(1, (performance.now() - started) / 320);
+        if (part === 1 || bar.isDestroyed()) return arrive();
+        const eased = 1 - (1 - part) ** 3;
+        bar.setBounds({
+          ...layout.size(),
+          x: Math.round(from.x + (to.x - from.x) * eased),
+          y: Math.round(from.y + (to.y - from.y) * eased),
+        });
+      }, 12);
+      sliding = { timer, resolve };
+    });
+  } else bar.setBounds(to);
+  if (bar.isDestroyed()) throw Error("Cancelled");
+  hang();
+  const at = bar.getBounds();
+  const goal = layout.goal();
+  if (Math.abs(at.x - goal.x) > 2 || Math.abs(at.y - goal.y) > 2)
+    throw Error("Potato couldn’t move there.");
+  return tr("Moved.");
+}
+const calmMotion = () =>
+  systemPreferences.getAnimationSettings().prefersReducedMotion;
+// End a glide where it was going. The bar may change size on the way.
+function arrive() {
+  if (!sliding) return;
+  const { timer, resolve } = sliding;
+  sliding = undefined;
+  clearInterval(timer);
+  if (!bar.isDestroyed()) bar.setBounds(layout.goal());
+  resolve();
+}
 function position(size) {
+  arrive();
   const bounds = bar.getBounds();
   const next = layout.fit(screen, bounds, size);
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
     bar.setBounds(next);
+  hang();
   // macOS draws the shadow from the shape of the window's contents.
   if (mac) bar.invalidateShadow();
+}
+// The island is flat on top while it hangs from the edge of the screen.
+function hang() {
+  const at = bar.getBounds();
+  ui("hang", at.y - screen.getDisplayMatching(at).workArea.y < 2);
 }
 // The icon, the shortcut and a second launch all lead here.
 function open() {
@@ -1311,9 +1563,11 @@ function cancel() {
 }
 function stop(message = "") {
   choice.clear();
+  profileChoice.clear();
   lastLaunch = undefined;
   pendingPlan = null;
   tabReader?.stop();
+  videoPlayer.stop();
   dropChain();
   numbers.clear();
   shortcuts.reset();
@@ -1496,11 +1750,14 @@ function pointerArea() {
   };
 }
 // A declaration, because the guard is created before this line runs.
-function comparePatch(a, b, step) {
-  return patchMatches(a, b, step, [
-    ...(pointerAreas.get(a) || []),
-    ...(pointerAreas.get(b) || []),
-  ]);
+function comparePatch(a, b, step, close = false) {
+  return patchMatches(
+    a,
+    b,
+    step,
+    [...(pointerAreas.get(a) || []), ...(pointerAreas.get(b) || [])],
+    close,
+  );
 }
 async function media(kind, arg) {
   if (kind !== "frame") return grab(kind, arg);
@@ -1558,10 +1815,14 @@ function mark(s) {
   clearTimeout(clearMarks);
   if (s.action !== "numbers") clearMarks = setTimeout(clearOverlay, 7000);
 }
-async function openProgram(name) {
+async function openProgram(name, profile) {
   if (process.platform === "win32" && name === "chrome") {
+    // A profile opens directly, without the "Who's using Chrome?" window.
+    const args = profile
+      ? ["--profile-directory=" + profileDirectory(profile)]
+      : [];
     await new Promise((ok, fail) => {
-      const child = require("node:child_process").spawn(potato.chrome(), [], {
+      const child = require("node:child_process").spawn(potato.chrome(), args, {
         detached: true,
         stdio: "ignore",
       });
@@ -1604,6 +1865,24 @@ async function openProgram(name) {
     });
   else await shell.openExternal(target);
 }
+// Chrome without a profile. Returns the one to open, or the question to ask.
+// Only a request to open Chrome itself asks, and only once.
+async function chromeProfile() {
+  const words = memoryInput || request || "";
+  const step = local(words, config.language);
+  const alone = step?.action === "open" && step.text === "chrome";
+  const open = !!(await desktop().findApp("chrome"));
+  const profile = profileChoice.decide(words, { open, alone });
+  if (profile !== "ask") return { profile };
+  return {
+    question: profileChoice.ask(
+      alone
+        ? { kind: "local", step: { action: "open", text: "chrome" } }
+        : undefined,
+      alone && !voice ? [...chain] : [],
+    ),
+  };
+}
 // What the bar says while something happens. Never the words being typed.
 function doing({ action, text }) {
   if (action === "layout") return "Arranging windows";
@@ -1617,6 +1896,9 @@ function doing({ action, text }) {
   if (action === "minimize_all") return "Minimizing app windows";
   if (action === "save_screenshot") return "Saving screenshot";
   if (action === "attach_file") return "Checking attachment";
+  if (action === "create_image") return tr("Drawing your picture");
+  if (action === "files") return "Working on files";
+  if (action === "console") return tr("Opening {name}", { name: "Console" });
   if (action === "focus") return tr("Switching to {name}", { name: text });
   if (action === "open")
     return tr("Opening {name}", {
@@ -1671,6 +1953,21 @@ function spokenDesktop(text) {
 }
 async function performDesktop(task) {
   const token = epoch;
+  if (task.rest) {
+    // "Open Chrome and search cats" goes on once the profile is chosen.
+    chain = [...task.rest];
+    lastPart = "open chrome";
+  }
+  // Ask before the first step of a plan, not in the middle of it.
+  if (
+    process.platform === "win32" &&
+    task.kind === "plan" &&
+    task.steps.some(opensAnyProfile) &&
+    !(profileChoice.chosen && (await desktop().findApp("chrome")))
+  ) {
+    const question = profileChoice.ask(task, voice ? [] : [...chain]);
+    if (question) return question;
+  }
   if (!choice.accept(task))
     return "That selection expired. Which control should I use?";
   if (task.kind === "studio") {
@@ -1802,7 +2099,8 @@ async function performDesktop(task) {
 }
 // Open a website or a page of Windows Settings, or switch to it when it is
 // already there. No screenshot and no clicking: the address is known.
-async function visit({ name, url, browser }) {
+async function visit({ name, url, browser, page, inner, tools }) {
+  if (inner || tools) return visitInner({ name, browser, inner, tools });
   const token = epoch;
   const ensure = () => {
     if (token !== epoch) throw Error("Cancelled");
@@ -1813,7 +2111,11 @@ async function visit({ name, url, browser }) {
     await shell.openExternal(url);
     return "Opened " + name + ".";
   }
-  if (process.platform === "win32" && (!browser || browser === "chrome")) {
+  if (
+    process.platform === "win32" &&
+    !page &&
+    (!browser || browser === "chrome")
+  ) {
     const open = await desktop().findSite(url);
     ensure();
     if (open && (await desktop().focus(open))) {
@@ -1856,6 +2158,83 @@ async function visit({ name, url, browser }) {
   rememberAction("Opened " + name);
   return "Opened " + name + ".";
 }
+// A page of the browser itself, such as its settings or extensions.
+async function visitInner({ name, browser, inner, tools }) {
+  const token = epoch;
+  const check = () => {
+    if (token !== epoch) throw Error("Cancelled");
+    if (driver.typing() || driver.pressing?.())
+      throw Error("Paused · You took control");
+  };
+  acted = true;
+  status(tr("Opening {name}", { name }));
+  const front = () => {
+    const now = browserName(frontApp()?.id);
+    return now ? { browser: now, handle: driver.active() } : null;
+  };
+  const message = await (tools ? openTools : openInner)(
+    { inner, tools, browser },
+    {
+      front,
+      // An open window of that browser, or a new one.
+      bring: async (wanted) => {
+        const match = (w) => {
+          const found = browserName(w.app);
+          return wanted ? found === wanted : !!found;
+        };
+        const win = (await desktop().fresh()).find(match);
+        check();
+        if (win) await desktop().focus(win);
+        else {
+          const target = wanted || "chrome";
+          await openProgram(
+            target,
+            target === "chrome"
+              ? profileChoice.chosen || profileChoice.usual()
+              : undefined,
+          );
+        }
+        for (let i = 0; i < (win ? 15 : 80); i++) {
+          await delay(120);
+          check();
+          const now = front();
+          if (now && (!wanted || now.browser === wanted)) {
+            if (!win) await delay(600);
+            return true;
+          }
+        }
+        return false;
+      },
+      title: () => driver.activeTitle(),
+      empty: emptyTab,
+      read: async (probe) => {
+        check();
+        const view = await tabReader.read(probe);
+        check();
+        return view;
+      },
+      chord: async (keys, handle) => {
+        check();
+        await ownKeys(() => pressChord(keys, handle));
+      },
+      type: (text, handle) =>
+        ownKeys(async () => {
+          for (let i = 0; i < text.length; i += 16) {
+            check();
+            if (driver.active() !== handle)
+              throw Error("The browser is no longer in front.");
+            driver.type(text.slice(i, i + 16));
+          }
+        }),
+      delay: async (ms) => {
+        await delay(ms);
+        check();
+      },
+    },
+  );
+  rememberAction(message.replace(/\.$/, ""));
+  return message;
+}
 // The window in front, in the form of the window list.
 async function frontWindow(list) {
   const id = String(require("koffi").address(driver.active()));
@@ -1866,12 +2245,246 @@ async function keysPlan(task) {
   const list = await desktop().fresh();
   return keysTarget(task, await frontWindow(list), list, youtubeTitle);
 }
-// Press the keys that do this in the app they are meant for.
-async function pressAppKeys(task) {
+// Press one chord such as "ctrl+l" in the window that is in front now.
+async function pressChord(name, target = driver.active()) {
+  for (const part of name.split(" "))
+    // Delete also stops Potato. Lent, it reaches the app instead.
+    await stopper.lend(part, async () => {
+      if (driver.typing()) throw Error("Paused · You took control");
+      if (driver.active() !== target)
+        throw Error("The window did not come to the front.");
+      const down = [];
+      try {
+        for (const code of chords(part)[0]) {
+          driver.key(code, true);
+          down.push(code);
+        }
+      } finally {
+        for (const code of down.reverse()) driver.key(code, false);
+      }
+      await delay(60);
+    });
+}
+// The page of a video site in front, and what its video does right now.
+const videoTab = () => {
+  const browser = process.platform === "win32" && browserName(frontApp()?.id);
+  const title = browser ? driver.activeTitle() : "";
+  return videoPage(title) ? { browser, title } : null;
+};
+async function videoState() {
+  const tab = videoTab();
+  if (!tab) return null;
+  const playing = await videoPlayer.ask(tab.browser);
+  return { ...tab, playing, full: driver.fullScreen() };
+}
+// Potato's click or key stopped the video, though nobody asked for that. Start
+// it again and tell the model what is true now.
+async function keepPlaying(before, words) {
+  if (before.playing && !asksPause(words)) await delay(300);
+  let now = await videoState();
+  if (!now) return "";
+  let note = "";
+  if (
+    before.playing &&
+    now.playing === false &&
+    now.title === before.title &&
+    !asksPause(words)
+  ) {
+    await videoPlayer.ask(now.browser, "play");
+    await delay(300);
+    now = await videoState();
+    if (!now) return "";
+    console.log("A click paused the video. It plays again:", !!now.playing);
+    note =
+      " That input paused the video" +
+      (now.playing ? ", so Potato started it again" : "") +
+      ". Never click on the picture of a video: to show its buttons use move.";
+  }
+  return note + " " + describeVideo(now);
+}
+// Full screen, pause and play for the video that is open, checked afterwards.
+async function controlVideo(op) {
   const token = epoch;
   const ensure = () => {
     if (token !== epoch) throw Error("Cancelled");
   };
+  if (!videoTab()) {
+    const win = (await desktop().fresh()).find(
+      (w) => browserName(w.app) && videoPage(w.title),
+    );
+    ensure();
+    if (!win) return;
+    if (!(await desktop().focus(win)))
+      throw Error("The video's window did not come to the front.");
+    await delay(150);
+    ensure();
+  }
+  const before = await videoState();
+  ensure();
+  if (!before) return;
+  acted = true;
+  if (op === "pause" || op === "play") {
+    const want = op === "play";
+    // Without a session the page's own button has to do.
+    if (before.playing === undefined) return;
+    const words = want ? "playing" : "paused";
+    if (before.playing === want) return "The video is already " + words + ".";
+    for (let i = 0; i < 6; i++) {
+      const playing = await videoPlayer.ask(before.browser, i ? "state" : op);
+      ensure();
+      if (playing === want) return "The video is " + words + ".";
+      await delay(150);
+      ensure();
+    }
+    return (
+      "I tried, but the video is still " + (want ? "paused" : "playing") + "."
+    );
+  }
+  const want = op === "fullscreen";
+  if (before.full === want)
+    return want
+      ? "The video is already in full screen."
+      : "The video is not in full screen.";
+  status(want ? "Full screen" : "Leaving full screen");
+  const became = async () => {
+    for (let i = 0; i < 14; i++) {
+      await delay(100);
+      ensure();
+      if (driver.fullScreen() === want) return true;
+    }
+    return false;
+  };
+  if (!want) {
+    await pressChord("esc");
+    return (await became())
+      ? "The video is back to its normal size."
+      : "I pressed Escape, but the video is still in full screen.";
+  }
+  // The key goes to the page. A player that only listens once it was clicked
+  // gets one click on the picture, and then plays on as before.
+  const youtube = youtubeTitle(before.title);
+  if (await tabReader.player(guard.signal, !youtube)) {
+    ensure();
+    await pressChord("f");
+    if (await became()) return "The video is in full screen.";
+  }
+  ensure();
+  const window = driver.active();
+  const middle =
+    videoTab()?.title === before.title &&
+    driver.scrollPoint(window, { x: -99999, y: -99999 });
+  if (middle) {
+    const bounds = primary().bounds,
+      point = screen.screenToDipPoint(middle);
+    await act(
+      [
+        {
+          action: "click",
+          x: ((point.x - bounds.x) * 1000) / bounds.width,
+          y: ((point.y - bounds.y) * 1000) / bounds.height,
+        },
+      ],
+      true,
+    );
+    ensure();
+    await pressChord("f", window);
+    const done = await became();
+    if (before.playing && (await videoPlayer.ask(before.browser)) === false)
+      await videoPlayer.ask(before.browser, "play");
+    ensure();
+    if (done) return "The video is in full screen.";
+  }
+  return "I couldn't switch the video to full screen. It is still in the normal window.";
+}
+// Open a page in the empty tab that is in front in Chrome. False means that
+// there is none, and nothing was typed.
+async function fillEmptyTab(url) {
+  if (process.platform !== "win32" || !tabReader || !/^https:/.test(url))
+    return false;
+  const token = epoch;
+  const check = async () => {
+    if (token !== epoch) throw Error("Cancelled");
+    if (driver.typing() || driver.pressing?.())
+      throw Error("Paused · You took control");
+  };
+  // Chrome opens pages in the window that was used last.
+  const win = (await desktop().fresh()).find(
+    (w) => browserName(w.app) === "chrome",
+  );
+  if (!win || !emptyTab(win.title)) return false;
+  if (!(await desktop().focus(win))) return false;
+  await delay(120);
+  await check();
+  const view = await tabReader.read();
+  const selected = view?.tabs?.filter((t) => t.selected);
+  if (selected?.length !== 1 || !emptyTab(selected[0].name)) return false;
+  const window = driver.active();
+  await check();
+  await pressChord("ctrl+l", window);
+  const field = driver.focusedControl();
+  const bound = async () => {
+    await check();
+    if (driver.active() !== window || driver.focusedControl() !== field)
+      throw Error("The address field changed. Navigation stopped.");
+  };
+  let sent = false;
+  try {
+    await navigateTab(view, null, {
+      url,
+      reader: tabReader,
+      check,
+      type: (text) =>
+        ownKeys(async () => {
+          for (let i = 0; i < text.length; i += 16) {
+            await bound();
+            driver.type(text.slice(i, i + 16));
+          }
+        }),
+      enter: () =>
+        ownKeys(async () => {
+          await bound();
+          // Chrome may have added the rest of a page visited before.
+          await pressChord("delete", window);
+          await bound();
+          sent = true;
+          await pressChord("enter", window);
+        }),
+    });
+  } catch (error) {
+    // A slow page still loads after Enter. Never open it a second time.
+    if (!sent || stoppedByPerson(error) || token !== epoch) throw error;
+  }
+  return true;
+}
+potato.openPage.reuse = async (url) => {
+  try {
+    return await fillEmptyTab(url);
+  } catch (error) {
+    if (stoppedByPerson(error) || /Cancelled/.test(error.message)) throw error;
+    return false;
+  }
+};
+// Press the keys that do this in the app they are meant for.
+async function pressAppKeys(task) {
+  // "Full screen" in front of a video means the video, not the browser.
+  if (
+    /^(?:exit |go )?full ?screen|make it full ?screen/.test(task.name || "")
+  ) {
+    const done =
+      videoTab() &&
+      (await controlVideo(/^exit/.test(task.name) ? "window" : "fullscreen"));
+    if (done) return done;
+  }
+  const token = epoch;
+  const ensure = () => {
+    if (token !== epoch) throw Error("Cancelled");
+  };
+  // "Extensions" is a page in a browser and a panel in VS Code.
+  if (!task.app && browserName(frontApp()?.id)) {
+    const page =
+      /^extensions$/.test(task.name) && browserPage("browser extensions");
+    if (page) return visit(page);
+  }
   const plan = await keysPlan(task);
   ensure();
   if (!plan)
@@ -1982,6 +2595,10 @@ async function performSingle(task) {
   shortcuts.reset();
   numbers.clear();
   if (task.kind === "clarify") return task.message;
+  if (task.kind === "move_potato") {
+    acted = true;
+    return moveItself(task);
+  }
   if (task.kind === "calculation") {
     // Compute locally. Do not use the current contents of a calculator
     // window, which may contain unfinished work from another calculation.
@@ -2000,7 +2617,8 @@ async function performSingle(task) {
     if (step.action === "scroll")
       return performSingle({ kind: "scroll", dy: step.dy });
     const result = await act([step], true);
-    if (step.action === "open" && result) throw Error(result);
+    if (step.action === "open" && result && !asksProfile(result))
+      throw Error(result);
     if (token === epoch) shortcuts.completed(step);
     return result || tr("Done");
   }
@@ -2021,6 +2639,15 @@ async function performSingle(task) {
   if (task.kind === "keys") return pressAppKeys(task);
   if (task.kind === "browser_control" && task.op === "volume")
     return changeVolume(task);
+  if (
+    task.kind === "browser_control" &&
+    ["pause", "play", "fullscreen", "window"].includes(task.op)
+  ) {
+    const done = await controlVideo(task.op);
+    if (done) return done;
+    if (["fullscreen", "window"].includes(task.op))
+      return pressAppKeys(keysRequest("full screen"));
+  }
   if (task.kind === "browser_control") {
     if (!browserName(frontApp()?.id)) return "Which browser should I use?";
     if (task.op === "reload") {
@@ -2073,6 +2700,32 @@ async function performSingle(task) {
     return result || tr("Done");
   }
   if (task.kind === "target") {
+    if (task.gesture !== "move" && task.desired == null) {
+      const onFile = await clickFile({
+        action: task.gesture,
+        target: task.label,
+      });
+      if (token !== epoch) throw Error("Cancelled");
+      if (onFile) return onFile.replace(/ (?:The screen|Press shift).*$/, "");
+    }
+    // An extension's switch is on the Extensions page. Go there first.
+    if (
+      process.platform === "win32" &&
+      (task.desired != null || task.card) &&
+      /\b(?:extension|add-?on)$/.test(task.card || task.label)
+    ) {
+      const front = browserName(frontApp()?.id);
+      if (
+        !front ||
+        (task.browser && task.browser !== front) ||
+        !/^(?:extensions?|add-?ons?)\b/i.test(driver.activeTitle())
+      ) {
+        await visit(
+          browserPage("open extensions in " + (task.browser || "browser")),
+        );
+        await delay(700);
+      }
+    }
     // Resolve a unique accessible name locally. Never fall back to a blind
     // click at the old cursor position when that name is missing.
     const hover = task.gesture === "move";
@@ -2087,11 +2740,16 @@ async function performSingle(task) {
     // still require validated coordinates.
     if (hover) step.action = "move";
     acted = true;
+    // Until the control is found, nothing can have been clicked.
+    let found;
+    const looking = guard;
+    // A busy page takes longer to read than an ordinary look allows.
+    looking.thorough = task.desired != null || !!task.card;
     try {
       const expected = guard.activeWindow();
       let satisfied = false;
       const result = await runBatch([step], false, async (item, check) => {
-        const found = await identify(
+        found = await identify(
           guard,
           task,
           item,
@@ -2112,7 +2770,7 @@ async function performSingle(task) {
         return "I couldn't confirm a visible change after the click.";
       if (result === renamed) return result;
       if (result && !result.startsWith("The screen changed."))
-        return "I couldn't verify that control. Which button should I use?";
+        return "I couldn't confirm that click. Is it what you wanted?";
       return tr("Done");
     } catch (error) {
       if (stoppedByPerson(error)) throw error;
@@ -2127,7 +2785,11 @@ async function performSingle(task) {
         return "The controls changed. Which one should I use?";
       if (task.media)
         return "I couldn't verify that player control. Can you show the video controls?";
-      return "I couldn't verify that control. Which button should I use?";
+      return !found || /^Nothing was (?:sent|clicked)/.test(error.recover || "")
+        ? unresolved
+        : "I couldn't confirm that click. Is it what you wanted?";
+    } finally {
+      looking.thorough = false;
     }
   }
   acted = true;
@@ -2244,6 +2906,14 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
       )
         return;
       if (wheelTarget && wheelMoved(wheelPoint(point))) return;
+      // A pointer resting on the taskbar shows a tip over the edge of the
+      // window, which would hide the button there again before the next look.
+      if (
+        process.platform === "win32" &&
+        onTaskbar(origin, primary().workArea) &&
+        !onTaskbar(last, primary().workArea)
+      )
+        return;
       await driver.move(
         wheelOrigin ?? (mac ? origin : screen.dipToScreenPoint(origin)),
       );
@@ -2260,6 +2930,11 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         if (!s) continue;
         validate([s]);
       }
+      // Delete takes whatever is highlighted, which may be the wrong thing.
+      if (!localOnly && !resolveStep && blindDelete(s, frontApp()))
+        throw Error(
+          "Nothing was deleted. In File Explorer send files alone with op delete and the exact name of what the user wants deleted",
+        );
       if (
         !localOnly &&
         s.action === "press" &&
@@ -2448,6 +3123,53 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         // shift it to a neighbouring control with a similar name.
         if (!(resolveStep && s.visualOnly)) s = await guard.aim(s);
         if (token !== epoch) throw Error("Cancelled");
+        if (
+          s.action.includes("click") &&
+          notLive(
+            live?.turn?.asked || memoryInput || request,
+            s.target,
+            guard.aimed,
+          )
+        ) {
+          console.log("Nothing sent, that was not the live match.");
+          throw Object.assign(Error("Paused · That isn't the live match."), {
+            recover:
+              "Nothing was clicked: that is a recording such as highlights or a clip, and the user asked for the live match. Click only an item marked LIVE with the right teams. On JioHotstar open hotstar sports, click the small picture of that match beside the Watch Now button, check that the big banner shows LIVE and both teams, then click Watch Now. If nothing there is live, say so and ask whether they want the highlights.",
+          });
+        }
+        const work = primary().workArea;
+        if (
+          process.platform === "win32" &&
+          strayTaskbar(s, bounds, work, memoryInput || request)
+        ) {
+          const spot = screen.dipToScreenPoint({
+            x: Math.round(bounds.x + (s.x * bounds.width) / 1000),
+            y: Math.round(bounds.y + (s.y * bounds.height) / 1000),
+          });
+          // A full-screen window covers the taskbar and gets its click.
+          if (driver.pointerWindow(spot) !== driver.active()) {
+            // A pointer resting there shows a tip over the window's edge.
+            if (onTaskbar(last, work) && !driver.pressing?.()) {
+              last = {
+                x: Math.round(work.x + work.width / 2),
+                y: Math.round(work.y + work.height / 2),
+              };
+              await driver.move(screen.dipToScreenPoint(last));
+            }
+            console.log("Nothing sent, the click was on the taskbar.");
+            throw Object.assign(
+              Error("Paused · That place is on the Windows taskbar."),
+              {
+                recover:
+                  "Nothing was clicked: that point is on the Windows taskbar, below the app. The app's window ends at y=" +
+                  Math.floor(
+                    ((work.y + work.height - bounds.y) * 1000) / bounds.height,
+                  ) +
+                  ". What you want is just above that. Look at the new screenshot, aim at the middle of it and use the exact text written on it as target.",
+              },
+            );
+          }
+        }
       }
       const pointerInput = a.includes("click") || a === "scroll";
       const scopedWheel =
@@ -2585,6 +3307,31 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
             },
             check: ensure,
             windowClosed: () => tabWindow && !driver.isWindow(tabWindow),
+            // The browser's own key for the tab in front, pressed once.
+            ...(process.platform === "win32" && {
+              shortcut: async () => {
+                await ensure();
+                const title = driver.activeTitle();
+                inputSent = true;
+                await pressChord("ctrl+w", tabWindow);
+                for (let i = 0; i < 25; i++) {
+                  await delay(100);
+                  signal.throwIfAborted();
+                  if (
+                    !driver.isWindow(tabWindow) ||
+                    (driver.active() === tabWindow &&
+                      driver.activeTitle() !== title)
+                  )
+                    return "Closed 1 tab";
+                }
+                throw Object.assign(
+                  Error(
+                    "The tab still looks open. The browser may be asking about unsaved work.",
+                  ),
+                  { clicked: true },
+                );
+              },
+            }),
             progress: (n, total) => {
               if (n > 1) live?.typingPause?.(1000);
               status("Closing tab " + n + " / " + total);
@@ -2638,21 +3385,22 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
                 });
               };
             }
-            if (launched) {
-              await delay(220);
+            // An empty tab is used up first. Only a plain "open a new tab"
+            // always adds one.
+            if (launched || !localOnly || s.destination) {
+              if (launched) await delay(220);
               await ensure();
               const first = await context.reader.read();
               await ensure();
-              if (
-                first?.tabs?.length === 1 &&
-                first.tabs[0].selected &&
-                /^(?:new tab|नया टैब|start page|about:blank)$/iu.test(
-                  first.tabs[0].name,
-                )
-              )
-                return context.opened
-                  ? await context.opened(first)
-                  : "New tab opened";
+              const selected = first?.tabs?.filter((t) => t.selected);
+              if (selected?.length === 1 && emptyTab(selected[0].name)) {
+                if (!mac) await pressChord("ctrl+l");
+                await ensure();
+                if (!mac || launched)
+                  return context.opened
+                    ? await context.opened(first)
+                    : "The empty tab that was open is ready to use";
+              }
             }
             result = await openTab(context);
           } else result = await closeTabs(s, context);
@@ -2811,11 +3559,42 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
           : "Saved " + path.basename(file);
         continue;
       }
+      // A command in the Console of the browser in front, once.
+      if (a === "console") {
+        if (process.platform !== "win32")
+          throw Error("The Console can't be used here.");
+        const ran = await visit({
+          name: "Console",
+          tools: { panel: "console", code: s.text },
+        });
+        result = [result, ran].filter(Boolean).join(" ");
+        inspectNext();
+        break;
+      }
       if (a === "open") {
+        if (
+          process.platform === "win32" &&
+          s.text === "chrome" &&
+          !s.profile &&
+          !resolveStep &&
+          !planProgress?.running
+        ) {
+          const { profile, question } = await chromeProfile();
+          if (token !== epoch) throw Error("Cancelled");
+          if (question)
+            return localOnly
+              ? question
+              : question +
+                  "\nNothing was opened yet. Ask the user exactly this in their language, with every number and name. When they answer, send open with chrome profile and its number, then carry on with the rest of their request.";
+          if (profile) s = { ...s, profile };
+        }
         // Already open: switch to it instead of opening a second copy. On a
         // Mac, opening an app that runs already does this by itself.
+        const earlier = s.profile && driver.active?.();
         const open =
-          process.platform === "win32" && !folders.includes(s.text)
+          process.platform === "win32" &&
+          !s.profile &&
+          !folders.includes(s.text)
             ? await desktop().findApp(s.text)
             : null;
         if (token !== epoch) throw Error("Cancelled");
@@ -2853,12 +3632,14 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         const website = websiteFor(s.text);
         let page =
           website &&
-          (process.platform === "win32"
-            ? !isWindowsApp(s.text) && missingApp(s.text)
-            : !Object.hasOwn(programs, s.text));
+          (website.page ||
+            (process.platform === "win32"
+              ? !isWindowsApp(s.text) && missingApp(s.text)
+              : !Object.hasOwn(programs, s.text)));
         if (!page)
           try {
-            await openProgram(s.text);
+            await openProgram(s.text, s.profile);
+            if (s.profile) profileChoice.choose(s.profile);
           } catch (error) {
             if (!website || !/was not found/.test(error.message)) throw error;
             page = true;
@@ -2874,6 +3655,13 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
           await verify();
           if (guard.unverified) break;
           continue;
+        }
+        // Chrome may already be in front with another profile.
+        for (let i = 0; s.profile && i < 40; i++) {
+          const now = driver.active?.();
+          if (now && now !== earlier) break;
+          await delay(100);
+          if (token !== epoch) throw Error("Cancelled");
         }
         // Say so when another app came to the front instead of this one.
         const opened = await checkOpened(s.text, {
@@ -3263,6 +4051,25 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
             await delay(250);
           },
         });
+      else if (
+        a === "type" &&
+        process.platform === "win32" &&
+        pastesCode(s.text, frontApp(), browserName(frontApp()?.id))
+      )
+        await paste(s.text, {
+          places: [clipboard],
+          ClipboardItem,
+          signal,
+          beforeSend: checkKeys,
+          send: async () => {
+            // Reading the clipboard takes a moment. Look at the target again.
+            await checkKeys();
+            await ownKeys(() => driver.press("primary+v", signal));
+            // A busy app reads the clipboard late. Putting the old contents
+            // back too soon would paste those instead.
+            await delay(1500);
+          },
+        });
       else if (a === "type" && process.platform === "win32")
         await ownKeys(() =>
           typeWindowsText(
@@ -3299,7 +4106,7 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
       askNext = false;
       if (guard.unverified) break;
     } catch (error) {
-      if (claimed && token === epoch && !signal.aborted)
+      if (claimed && attempts.grave && token === epoch && !signal.aborted)
         attempts.unknown = true;
       if (home && !stoppedByPerson(error)) await putBack().catch(() => {});
       if (
@@ -3317,16 +4124,23 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         return "The click may have been sent but its result could not be confirmed. Do not repeat it. Inspect the new screenshot before continuing.";
       }
       if (s?.action === "close_tab") {
+        const again = !error.clicked && attempts.release();
+        // Which check failed, never a tab's name.
+        console.log("The tab was not closed:", error.message);
         if (localOnly || stoppedByPerson(error) || reviewMode() !== "never")
           throw error;
         return (
           "The close_tab step did not work: " +
           error.message +
-          " Look at the new screenshot only. Stop here and do not retry or dismiss dialogs."
+          " Look at the new screenshot only. " +
+          (!again
+            ? "Never close it again or answer a dialog. Say what you see."
+            : "Nothing was closed. If the tab is still there, bring the browser to the front and use close_tab once more.")
         );
       }
       if (
         error?.changed &&
+        !error.moving &&
         !approved &&
         !error.reviewed &&
         !inputSent &&
@@ -3425,6 +4239,13 @@ async function recoverChange(
   // a change. The retried step shown after an out-of-date look is the
   // exception: it reports back instead of stopping a second time.
   if (reviewMode() === "all" || (approved && !asked)) return null;
+  // Only the kind of step and the check that refused it. Never a label, a text
+  // or a place on the screen.
+  console.log(
+    "Nothing sent, the screen changed:",
+    step.action,
+    /Guard\.(\w+)/.exec(error.stack || "")?.[1] || "input",
+  );
   changedStreak++;
   const click = step.action.includes("click") && step.x != null;
   if (!handsFree && click && !asked && changedStreak >= 2) {
@@ -3444,6 +4265,10 @@ async function recoverChange(
         : missedClick;
   return (
     what +
+    // A banner that turns by itself never holds still long enough.
+    (click && (error.moving || changedStreak >= 2)
+      ? " That part of the page keeps moving, such as a banner that changes by itself. Never wait for it to come round again. Use what stays still: the search bar, a section in the menu such as Sports, the small pictures beside the banner's button, which show that slide at once when clicked, or a list further down."
+      : "") +
     (click
       ? " Locate the intended control again in the new screenshot. Use its current label and center. Never guess or reuse stale coordinates. Continue the task only once it is clearly identified."
       : " Look at the new screenshot and continue only if it is still needed.") +
@@ -3451,7 +4276,7 @@ async function recoverChange(
   );
 }
 const handsFree =
-  "Hands-free mode. Carry out the user's requested steps without routine approval questions or narration. If a step fails, inspect the new screenshot and try a different visible control when safe. Never guess another app, site, file or window. If the goal is ambiguous, a required detail is missing or you remain blocked, ask one short question that will let you continue. Stop at once when the user says stop, presses Esc or takes over the mouse or keyboard.";
+  "Hands-free mode. Carry out the user's requested steps without routine approval questions or narration. If a step fails, inspect the new screenshot and try a different visible control when safe. Never guess another app, site, file or window. If the goal is ambiguous, a required detail is missing or you remain blocked, ask one short question that will let you continue, with the choices that are available. Stop at once when the user says stop, presses Esc or takes over the mouse or keyboard.";
 // Hinglish is shown in Latin letters, even when speech comes back in Devanagari.
 const latin = (text) =>
   languageCode(config.language) === "hi-Latn" ? romanize(text) : text;
@@ -3507,6 +4332,8 @@ function connect(voiceSession = false) {
   function prepare() {
     if (process.platform === "win32") refreshApplications();
     if (tabReader && browserName(frontApp()?.id)) tabReader.prepare();
+    if (videoTab()) videoPlayer.prepare();
+    if (inExplorer()) explorer.prepare();
     if (!reviewing() && visibility.park()) {
       presence?.setToolTip(voice ? listeningTip() : tr("Potato · Working"));
       settled = delay(55);
@@ -3529,6 +4356,7 @@ function connect(voiceSession = false) {
     audioEnabled: !!config.routerAudio,
     localVoice: mode === "chatgpt" && !!config.localVoice,
     language: languageCode(config.language),
+    outputVoice: chosenVoice(config.outputVoice),
     preferences: [
       languageInstructions(config.language),
       !linux &&
@@ -3537,7 +4365,7 @@ function connect(voiceSession = false) {
       !linux &&
         "To make YouTube or a video louder or quieter, focus its player and press up or down, 5% each. Never change the computer’s own volume or open its speaker icon unless the user names the computer.",
       !linux &&
-        "To open an app or a well-known website, use the open action with its name. Do not look for its icon. When a keyboard shortcut of the app in front does what is asked, press it instead of clicking through menus. Shortcuts differ between apps: a private window is ctrl+shift+n in Chrome and Edge but ctrl+shift+p in Firefox.",
+        "To open an app or a well-known website, use the open action with its name. Do not look for its icon. Click the visible button, link, tab or menu that does what is asked. Use a keyboard shortcut only when the user asks for one, when nothing visible does it, or when clicking failed. Enter, tab, escape and the arrows are fine for forms and lists.",
       reviewMode() === "never" && handsFree,
       config.preferences,
     ]
@@ -3619,22 +4447,48 @@ function connect(voiceSession = false) {
         validate(steps);
         // Looking into earlier chats touches nothing on the desktop.
         if (steps[0].action === "recall") return memory.recall(steps[0].text);
+        if (steps[0].action === "create_image")
+          return await drawPicture(steps[0]);
+        if (steps[0].action === "files") return await workOnFiles(steps[0]);
+        const real = steps.filter((s) => s.action !== "wait");
+        const onFile = !localOnly && (await clickFile(real[0]));
+        if (token !== epoch) throw Error("Cancelled");
+        if (onFile)
+          return (
+            onFile +
+            (real.length > 1
+              ? " Remaining actions were skipped. Inspect the new screen and continue the requested task."
+              : "")
+          );
         modelBatches.add(steps);
         if (attempts.unknown)
           throw Error("Previous action unconfirmed. Do not repeat it.");
+        attempts.grave = false;
         for (const step of steps) {
           if (semantic(step.target)) step.goal = true;
         }
-        const output = await act(
+        const playing =
+          steps.some((s) => /click|press|type/.test(s.action)) &&
+          (await videoState());
+        if (token !== epoch) throw Error("Cancelled");
+        let output = await act(
           steps,
           !!localOnly && !steps.some((s) => needsReview(s)),
         );
+        if (token === epoch && (playing || videoTab()))
+          output =
+            (output || "Executed") +
+            (await keepPlaying(
+              playing || {},
+              live?.turn?.asked || memoryInput || request,
+            ).catch(() => ""));
         if (
           token === epoch &&
-          (guard.unverifiedClick ||
-            (guard.unverified &&
-              steps.some((s) => s.action === "type" || s.effect === "send")) ||
-            /do not (?:retry|repeat)|could not be confirmed/i.test(output))
+          // Only a send, a payment or a deletion ends the task when its result
+          // is unclear. After anything else the model looks again and goes on.
+          ((attempts.grave &&
+            (guard.unverified || /could not be confirmed/i.test(output))) ||
+            /do not retry/i.test(output))
         )
           attempts.unknown = true;
         return output;
@@ -3654,11 +4508,22 @@ function connect(voiceSession = false) {
           "That request did not work: " +
           String(error?.message || "Unknown error")
             .replace(/^Paused · /, "")
-            .slice(0, 200) +
+            .slice(0, 400) +
           "." +
           fixItYourself
         );
       }
+    },
+    // What the answer says wrongly about the video on the screen.
+    checkClaim: (reply) =>
+      aboutVideo(reply) && videoTab()
+        ? videoState().then((state) => wrongAboutVideo(reply, state))
+        : "",
+    // The model looked at a fresh screen after an input nobody could confirm.
+    settle: () => {
+      if (attempts.unknown) return false;
+      guard.unverified = guard.unverifiedClick = false;
+      return true;
     },
     // After doing something, a few words are enough. An answer stays open.
     done: (message, outcome) =>
@@ -3758,8 +4623,46 @@ ipcMain.on("stop", (event, reason) => {
   }
   stop();
 });
+// The Mute button beside Stop. Potato keeps working on what it already heard.
+ipcMain.on("mute", (event, on) => {
+  if (!bar || bar.isDestroyed() || event.sender !== bar.webContents) return;
+  if (voice && typeof on === "boolean") setMuted(on);
+  // The click brought the island to the front. Give the app its place back.
+  if (process.platform === "win32" && bar.isFocused()) bar.blur();
+});
 ipcMain.on("quit", (event) => {
   if (event.sender === bar?.webContents) app.quit();
+});
+// The island follows the pointer until the person lets go. The first message
+// tells how far the pointer has already gone.
+let dragTimer;
+ipcMain.on("drag", (event, gone) => {
+  if (!bar || bar.isDestroyed() || event.sender !== bar.webContents) return;
+  arrive();
+  clearInterval(dragTimer);
+  if (!gone) {
+    // Stay on the screen, and hang from the top again when left close to it.
+    const at = bar.getBounds();
+    const { workArea } = screen.getDisplayMatching(at);
+    if (at.y - workArea.y < 14)
+      bar.setBounds({ ...at, ...layout.size(), y: workArea.y });
+    return position();
+  }
+  if (!Number.isFinite(gone.x) || !Number.isFinite(gone.y)) return;
+  const from = screen.getCursorScreenPoint();
+  const { x, y } = bar.getBounds();
+  const follow = () => {
+    if (bar.isDestroyed() || !bar.isVisible()) return clearInterval(dragTimer);
+    const to = screen.getCursorScreenPoint();
+    // Setting the size too keeps it from growing at fractional scales.
+    bar.setBounds({
+      ...layout.size(),
+      x: Math.round(x + to.x - from.x + gone.x),
+      y: Math.round(y + to.y - from.y + gone.y),
+    });
+  };
+  follow();
+  dragTimer = setInterval(follow, 12);
 });
 ipcMain.on("hide", (event) => {
   if (!ours(event)) return;
@@ -3768,7 +4671,42 @@ ipcMain.on("hide", (event) => {
 });
 // Only the bar's microphone speaks to the AI.
 const { loudness } = require("./wave");
+const { VoiceId } = require("./voice-id");
+const { voices, chosen: chosenVoice } = require("./voices");
+const { OwnerGate } = require("./owner-gate");
 let lastMeter = 0;
+// Only the owner's voice gets past this, once Potato has learned it.
+let owner, gate, gated;
+let lastIgnored = 0;
+function dropGate() {
+  gate?.close();
+  gate = gated = null;
+}
+function hearOwner(bytes) {
+  const asking = reviewing();
+  // Words from before a question must not answer it, and the other way round.
+  if (!gate || gated.live !== live || gated.asking !== asking) {
+    dropGate();
+    const to = live;
+    gated = { live, asking };
+    gate = new OwnerGate({
+      rate: live?.rate || 24000,
+      matches: (pcm, rate, slack) => owner.matches(pcm, rate, slack),
+      send: (data) => {
+        if (!voice || muted || to !== live || asking !== reviewing()) return;
+        if (asking) answer?.audio(data);
+        else live?.audio(data);
+      },
+      ignored: () => {
+        if (performance.now() - lastIgnored < 4000) return;
+        lastIgnored = performance.now();
+        hub?.notify("ignored", "Ignored a voice that didn’t sound like you");
+        ui("ignored");
+      },
+    });
+  }
+  gate.push(bytes);
+}
 ipcMain.on("audio", (event, bytes) => {
   if (!bar || bar.isDestroyed() || event.sender !== bar.webContents) return;
   if (setup?.trial) return setup.audio(bytes);
@@ -3784,6 +4722,7 @@ ipcMain.on("audio", (event, bytes) => {
     haptic();
   }
   if (muted) {
+    dropGate();
     // A second of silence lets the AI end a turn cut off mid-word. After
     // that nothing is sent until Potato is unmuted.
     if (!reviewing() && performance.now() - muted < 1000)
@@ -3801,11 +4740,11 @@ ipcMain.on("audio", (event, bytes) => {
       hub.window.webContents.send("potato:level", loudness(bytes));
   }
   // While a question is open, nothing said reaches the AI.
+  if (!reviewing()) island?.level(bytes);
+  if (owner?.on) return hearOwner(bytes);
+  dropGate();
   if (reviewing()) answer?.audio(bytes);
-  else {
-    live?.audio(bytes);
-    island?.level(bytes);
-  }
+  else live?.audio(bytes);
 });
 ipcMain.handle("voice", async (event, automatic = false) => {
   if (event.sender !== bar?.webContents) return;
@@ -3834,7 +4773,7 @@ async function startListening(requested, automatic) {
   if (waylandOnly) throw Error(localOnlyMessage);
   if (config.voice === false) return;
   if (!configured()) {
-    setup.open("ai");
+    askToConnect(connectReply("none", { tr }));
     return;
   }
   if (!hearsDirectly() && !whisperLanguage(config.language))
@@ -3916,6 +4855,7 @@ async function startListening(requested, automatic) {
   }
   voice = true;
   muted = 0;
+  dropGate();
   // Started from the bar on a Mac with a notch: the island takes over now
   // the bar has handed the keyboard back.
   if (islandReady()) stepAside();
@@ -3926,6 +4866,7 @@ async function startListening(requested, automatic) {
   return {
     capture: !compositor,
     rate: client.rate || 24000,
+    tempo: client.tempo || 1,
     micDevice: config.micDevice,
   };
 }
@@ -4240,8 +5181,8 @@ async function run(input, after) {
   // File operations stay local on GNOME. Replay still requests sharing.
   const localWorkflow = driver.gnome && saved && managesWorkflows(input);
   if (!desktopIntent && !saved && !step && !configured() && !target) {
-    ui("draft", input);
-    setup.open("ai");
+    dropChain();
+    askToConnect(connectReply("none", { tr }));
     return;
   }
   if (live) live.interrupt();
@@ -4274,18 +5215,25 @@ async function run(input, after) {
       if (token !== epoch) return;
       if (!plan) desktopIntent = null;
     }
+    let message;
     if (desktopIntent) {
       await delay(35);
       if (token !== epoch) return;
-      const message = await performDesktop(desktopIntent);
+      message = await performDesktop(desktopIntent);
+      // The AI sees the page and can find what the quick lookup could not.
+      if (message === unresolved && configured() && token === epoch)
+        desktopIntent = null;
+    }
+    if (desktopIntent) {
       if (token === epoch)
         finish(
           message,
-          (["recall", "answer"].includes(desktopIntent.kind) ||
-            (desktopIntent.kind === "studio" &&
-              desktopIntent.op !== "run" &&
-              !desktopIntent.also)) &&
-            !message.startsWith("I don't have")
+          asksProfile(message) ||
+            ((["recall", "answer"].includes(desktopIntent.kind) ||
+              (desktopIntent.kind === "studio" &&
+                desktopIntent.op !== "run" &&
+                !desktopIntent.also)) &&
+              !message.startsWith("I don't have"))
             ? "reply"
             : uncertain(message) || desktopIntent.kind === "clarify"
               ? "note"
@@ -4351,7 +5299,10 @@ async function run(input, after) {
           result === movedTargetNote ||
           (step.action === "open" && !!result) ||
           (step.action === "numbers" && result && result !== done);
-        finish(result || done, note ? "note" : "done");
+        finish(
+          result || done,
+          asksProfile(result) ? "reply" : note ? "note" : "done",
+        );
       }
     } else {
       if (target) {
@@ -4445,6 +5396,7 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  explorer.stop();
   studio.close();
   stopSpaceWatch?.();
   dropChain();
@@ -4591,7 +5543,15 @@ else
       ...compact,
       ...(mac ? { type: "panel" } : type),
     });
-    visibility = new Visibility(bar);
+    visibility = new Visibility(bar, {
+      // Windows 10 from 2004 on can leave a window out of screen pictures.
+      stay:
+        process.platform === "win32" &&
+        +require("node:os").release().split(".")[2] >= 19041,
+      cursor: () => screen.getCursorScreenPoint(),
+      acting: () => executing !== undefined && executing === epoch,
+    });
+    bar.on("moved", hang);
     if (waylandOnly)
       bar.on("blur", () => {
         previous = undefined;
@@ -4786,7 +5746,15 @@ else
     const begin = () => {
       if (startedAtLogin && waylandOnly) return;
       if (!waylandOnly) {
+        owner = new VoiceId({
+          file: path.join(app.getPath("userData"), "potato-voice.enc"),
+          vault: safeStorage,
+          supported: process.platform === "win32",
+        });
+        owner.changed = refreshSettings;
         hub = potato.start({
+          owner,
+          speech: () => voices[chosenVoice(config.outputVoice)].windows,
           hidden: startedAtLogin,
           trayOnly: process.platform === "win32" && config.show === "bar",
           toggleBar: () => toggle(true),
@@ -5016,6 +5984,7 @@ else
   });
 app.on("will-quit", () => {
   tabReader?.stop();
+  videoPlayer.stop();
   cleanup();
   globalShortcut.unregisterAll();
 });

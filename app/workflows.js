@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { move } = require("./download");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -99,7 +100,7 @@ function save(file, workflows) {
       mode: 0o600,
       flag: "wx",
     });
-    fs.renameSync(next, file);
+    move(next, file);
   } finally {
     fs.rmSync(next, { force: true });
   }

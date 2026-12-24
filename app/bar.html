@@ -15,52 +15,50 @@
   </head>
   <body>
     <main id="bar" class="surface">
-      <span id="halo" aria-hidden="true"></span>
       <form id="command">
-        <div id="face" title="Drag to move Potato"></div>
-        <canvas id="wave" hidden></canvas>
-        <i id="rec" hidden></i>
-        <input
-          id="prompt"
-          dir="auto"
-          placeholder="Tell Potato what to do…"
-          autocomplete="off"
-          spellcheck="false"
-          aria-label="Tell Potato what to do"
-        />
-        <span id="words" dir="auto" hidden></span>
-        <i id="mark" class="st" hidden></i>
-        <button id="carry" type="button" class="btn pri sm" hidden>
-          Carry on
-        </button>
-        <button
-          id="go"
-          class="rnd mic"
-          title="Start listening"
-          aria-label="Start listening"
-        ></button>
-        <button
-          id="stop"
-          type="button"
-          class="rnd stop"
-          title="Stop"
-          aria-label="Stop"
-          hidden
-        ></button>
-        <div id="tools" hidden>
-          <button id="typing" type="button" class="rnd"></button>
-          <button id="options" type="button" class="rnd"></button>
-          <button
-            id="hideBar"
-            type="button"
-            class="rnd"
-            title="Hide island"
-            aria-label="Hide island"
-          ></button>
+        <div id="top">
+          <div id="face"></div>
+          <canvas id="wave" data-look="blocks" hidden></canvas>
+          <i id="rec" hidden></i>
+          <input
+            id="prompt"
+            dir="auto"
+            placeholder="Tell Potato what to do…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Tell Potato what to do"
+          />
+          <span id="words" dir="auto" hidden></span>
+          <i id="mark" class="st" hidden></i>
+          <div id="tools" hidden>
+            <button id="options" type="button" class="rnd"></button>
+            <button
+              id="hideBar"
+              type="button"
+              class="rnd"
+              title="Hide island"
+              aria-label="Hide island"
+            ></button>
+          </div>
+        </div>
+        <div id="actions">
+          <button id="carry" type="button" class="big main" hidden>
+            Carry on
+          </button>
+          <button id="go" class="big main"></button>
+          <button id="stop" type="button" class="big main" hidden></button>
+          <button id="mute" type="button" class="big" hidden></button>
+          <button id="typing" type="button" class="big" hidden></button>
         </div>
       </form>
       <section id="sheet" hidden></section>
       <section id="settings" hidden></section>
+      <div id="grip" aria-hidden="true" hidden>
+        <svg viewBox="0 0 26 26">
+          <path d="M20 7A21 21 0 0 1 7 20" />
+          <path class="hold" d="M22 2A21 21 0 0 1 2 22" />
+        </svg>
+      </div>
     </main>
     <div id="barHint" hidden>
       <div class="surface" role="status">

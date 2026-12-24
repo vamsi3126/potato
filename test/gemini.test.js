@@ -1665,6 +1665,44 @@ test("live voice dispatches the final local layout once and ignores suggested cl
   assert.deepEqual(answers, ["2 windows arranged"]);
   assert.deepEqual(errors, []);
 });
+test("a control the quick lookup can't find is left to the AI, not to the user", async (t) => {
+  const { planRequest, unresolved } = require("../app/task-plan");
+  let looked = 0;
+  const { bot, answers, actions, errors } = setup(t, "gemini", {
+    desktopRequest: (text) => planRequest(text, "win32"),
+    performDesktop: async () => {
+      looked++;
+      return unresolved;
+    },
+  });
+  await start(bot);
+  bot.streaming = true;
+  bot.screen.previous = blue;
+  await bot.receive({
+    spoken: true,
+    transcript: "Turn off the net mirror extension",
+  });
+  await bot.receive({ calls: [call] });
+  assert.equal(looked, 1);
+  // Nothing is said to the user yet, and the model's early guess did not run.
+  assert.deepEqual([answers, actions, errors], [[], [], []]);
+  assert.ok(bot.turn && !bot.turn.desktop);
+  await bot.receive({ done: true });
+  await bot.receive({
+    calls: [
+      {
+        ...call,
+        id: "seen",
+        args: { steps: [{ action: "click", x: 500, y: 880 }] },
+      },
+    ],
+  });
+  assert.equal(looked, 1);
+  assert.deepEqual(
+    actions.flat().map((s) => [s.action, s.x, s.y]),
+    [["click", 500, 880]],
+  );
+});
 test("live layout corrections and negation supersede partial speech", async (t) => {
   const { bot, actions, answers } = setup(t, "gemini", {
     desktopRequest: (text) =>
@@ -2010,3 +2048,34 @@ for (const question of [
       assert.deepEqual(answers, ["Collections.sort"]);
     },
   );
+test("a spoken request for a picture is made by the AI and shown", async (t) => {
+  const { bot, actions, errors } = setup(t, "gemini", {
+    performDesktop: () => assert.fail("a picture is no quick command"),
+    act: async (steps) => {
+      actions.push(steps);
+      return "The picture was made. The screen changed.";
+    },
+  });
+  const ws = await start(bot);
+  bot.streaming = true;
+  await bot.screen.update(true);
+  ws.message({
+    serverContent: { inputTranscription: { text: "draw a red cat on a bike" } },
+  });
+  const steps = [
+    { action: "create_image", text: "a red cat on a bike", effect: "none" },
+  ];
+  ws.message({
+    toolCall: {
+      functionCalls: [{ id: "p1", name: "desktop", args: { steps } }],
+    },
+  });
+  ws.message({ serverContent: { turnComplete: true } });
+  for (let i = 0; i < 20; i++) await flush();
+  assert.deepEqual(errors, []);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0][0].action, "create_image");
+  assert.ok(
+    ws.sent.some((m) => JSON.stringify(m).includes("The picture was made")),
+  );
+});

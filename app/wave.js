@@ -36,6 +36,48 @@ function barHeight(place, index, level, time) {
     0.14 * Math.sin(time / 83 + index * 3.7);
   return Math.min(1, middle * (0.1 + 0.1 * breath + 0.9 * level * dance));
 }
+// The island's voice shape: columns of little blocks, stacked from the bottom,
+// that run from green to pink.
+const blockRows = 7;
+const blockColors = [
+  [53, 224, 161],
+  [255, 210, 63],
+  [255, 122, 61],
+  [255, 61, 129],
+];
+function blockCount(place, index, level, time) {
+  return 1 + Math.round(barHeight(place, index, level, time) * (blockRows - 1));
+}
+function blockColor(at) {
+  const x = at * (blockColors.length - 1);
+  const i = Math.min(blockColors.length - 2, Math.floor(x));
+  const mixed = blockColors[i].map((from, n) =>
+    Math.round(from + (blockColors[i + 1][n] - from) * (x - i)),
+  );
+  return `rgb(${mixed.join()})`;
+}
+function drawBlocks(context, width, height, level, time) {
+  const gap = 2;
+  const count = Math.max(2, Math.round((width + gap) / 5.5));
+  const wide = (width + gap) / count - gap,
+    tall = (height + gap) / blockRows - gap;
+  for (let i = 0; i < count; i++) {
+    const at = i / (count - 1);
+    context.fillStyle = blockColor(at);
+    const lit = blockCount(2 * at - 1, i, level, time);
+    for (let row = 0; row < lit; row++) {
+      context.beginPath();
+      context.roundRect(
+        i * (wide + gap),
+        height - tall - row * (tall + gap),
+        wide,
+        tall,
+        1,
+      );
+      context.fill();
+    }
+  }
+}
 function drawWave(canvas, level, time) {
   const ratio = Math.min(2, devicePixelRatio) || 1;
   const { clientWidth: width, clientHeight: height } = canvas;
@@ -47,6 +89,8 @@ function drawWave(canvas, level, time) {
   const context = canvas.getContext("2d");
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.clearRect(0, 0, width, height);
+  if (canvas.dataset.look === "blocks")
+    return drawBlocks(context, width, height, level, time);
   context.fillStyle = getComputedStyle(canvas).getPropertyValue("--color-ice");
   const step = barWidth + barGap;
   const count = Math.max(1, Math.floor((width + barGap) / step));
@@ -92,10 +136,6 @@ class Wave {
     this.frame = null;
     this.level = this.target = 0;
   }
-  // One calm picture, for an island at rest.
-  calm() {
-    drawWave(this.canvas, 0, 0);
-  }
 }
 // Speech sits between about -50 and -15 dB. Map that range to the bars.
 function loudness(bytes) {
@@ -108,4 +148,4 @@ function loudness(bytes) {
   return Math.max(0, Math.min(1, (db + 52) / 36));
 }
 if (typeof module !== "undefined")
-  module.exports = { loudness, barHeight, ridge };
+  module.exports = { loudness, barHeight, blockColor, blockCount, ridge };
