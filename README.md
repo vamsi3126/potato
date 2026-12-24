@@ -64,4 +64,4 @@ The second command opens Potato with a temporary profile and simulated speech.
 
 ## Credits
 
-Potato is made by [vamsi3126](https://github.com/vamsi3126) and builds on earlier MIT-licensed open-source work. See [LICENSE](LICENSE) for the copyright notices, and keep that file when sharing Potato.
+Potato is made by [vamsi3126](https://github.com/vamsi3126) and builds on earlier MIT-licensed open-source work. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), and keep both files when sharing Potato.

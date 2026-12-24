@@ -86,7 +86,8 @@
     "afterPack": "./scripts/verify-package.js",
     "artifactName": "Potato-${version}-${os}-${arch}.${ext}",
     "extraResources": [
-      "LICENSE"
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.txt"
     ],
     "compression": "normal",
     "toolsets": {
