@@ -30,7 +30,7 @@ function desktop(platform) {
     electron: {
       app: { requestSingleInstanceLock: () => false, quit() {}, on() {} },
       ipcMain,
-      globalShortcut: { unregister() {} },
+      globalShortcut: { isRegistered: () => false, unregister() {} },
       screen: {
         getPrimaryDisplay: () => ({ bounds }),
         getCursorScreenPoint: () => ({ x: state.x, y: 500 }),

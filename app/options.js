@@ -1,5 +1,6 @@
 const { languageCode } = require("./languages");
 const { pointerMode } = require("./input-guard");
+const { sizes } = require("./dot-cursor");
 
 // Settings apply one at a time, as soon as someone changes them. Each has its
 // own check, so a window can't store anything else.
@@ -12,6 +13,8 @@ const options = {
   shareControls: flag,
   automaticUpdates: flag,
   reviewMode: (value) => ["matters", "all", "never"].includes(value),
+  cursorSize: (value) =>
+    Number.isInteger(value) && value >= sizes.least && value <= sizes.most,
   speed: (value) => ["", "priority", "ultrafast"].includes(value),
   pointerMode: (value) => value === pointerMode(value),
   language: (value) =>

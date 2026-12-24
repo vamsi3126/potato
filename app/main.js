@@ -22,6 +22,7 @@ const linux = process.platform === "linux";
 const driver = linux ? require("./linux").linux() : require("./native");
 const { wayland } = driver;
 const theme = require("./theme");
+const { sizes: dotSizes } = require("./dot-cursor");
 if (waylandOnly && !wayland) {
   console.error(
     "POTATO_WAYLAND_LOCAL requires a niri or Sway Wayland session.",
@@ -154,6 +155,7 @@ const {
   apps: windowApps,
 } = require("./window-control");
 const { Layouts, layoutArea } = require("./layout");
+const { StopKey } = require("./stop-key");
 const { desktopRequest: basicDesktop } = require("./desktop-voice");
 const { planRequest, heading, uncertain, resumable } = require("./task-plan");
 const { identify, closeVision } = require("./visual-target");
@@ -310,8 +312,6 @@ let bar,
   busy = false,
   epoch = 0,
   previous,
-  escapeTime = 0,
-  escapeTimer,
   idleTimer,
   clearMarks,
   stopActiveWatch;
@@ -636,7 +636,7 @@ const numbers = new Numbers({
   hide: clearOverlay,
   click: (step) => act([step]),
   expire: () => {
-    if (!busy && !voice) globalShortcut.unregister("Escape");
+    stopper.sync();
     if (!busy) end("note", tr("Numbers hidden."));
   },
 });
@@ -743,6 +743,7 @@ function change(name, value) {
   write(next);
   if (name === "automaticUpdates") scheduleUpdates();
   if (name === "show") applyPresence();
+  if (name === "cursorSize") showDotCursor();
   // These shape a session, so the next request starts a new one.
   if (
     [
@@ -772,6 +773,8 @@ function settings() {
   const connection = provider();
   return {
     ...theme.state(),
+    cursorSize: cursorSize(),
+    cursorSizes: dotSizes,
     version: app.getVersion(),
     packaged: app.isPackaged,
     automaticUpdates: config.automaticUpdates === true,
@@ -798,6 +801,7 @@ function settings() {
     speed: config.speed || "",
     shortcut,
     shortcutKeys: labels(shortcut),
+    doubleSpace: process.platform === "win32" && spaceShortcuts(),
     shortcutFixed: !!driver.gnome,
     show: config.show || "both",
     startAtLogin: loginStatus.enabled,
@@ -1256,26 +1260,37 @@ async function stepBack() {
   }
   return !bar.isFocused();
 }
-function watchEscape() {
-  if (!globalShortcut.isRegistered("Escape"))
-    globalShortcut.register("Escape", () => {
-      const now = Date.now();
-      if (now - escapeTime < 1000) {
-        stop();
-        bar.hide();
-      } else {
-        stop();
-        watchEscape();
-        clearTimeout(escapeTimer);
-        escapeTimer = setTimeout(() => {
-          if (!busy && !voice && !numbers.active)
-            globalShortcut.unregister("Escape");
-        }, 1050);
-        end("note", tr("Stopped. Press Esc again to hide."));
-      }
-      escapeTime = now;
-    });
-}
+let stopTime = 0,
+  stopTimer;
+const stopper = new StopKey({
+  shortcuts: globalShortcut,
+  // Everything the person may want to stop: a task, a voice session, Windows
+  // speech that listens or reads aloud, numbers and a waiting next part.
+  active: () =>
+    busy ||
+    voice ||
+    numbers.active ||
+    !!chainTimer ||
+    !!hub?.occupied() ||
+    Date.now() - stopTime < 1000,
+  stop: () => {
+    const again = Date.now() - stopTime < 1000;
+    stopTime = Date.now();
+    hub ? hub.halt() : stop();
+    if (again) bar.hide();
+    else
+      end(
+        "note",
+        tr("Stopped. Press {key} again to hide.", { key: stopper.name }),
+      );
+    clearTimeout(stopTimer);
+    stopTimer = setTimeout(() => stopper.sync(), 1050);
+  },
+  taken: (name) =>
+    console.error(
+      "Another app holds the " + name + " key, so it can't stop Potato.",
+    ),
+});
 function clearOverlay() {
   clearTimeout(clearMarks);
   if (overlay && !overlay.isDestroyed()) {
@@ -1303,7 +1318,6 @@ function stop(message = "") {
   numbers.clear();
   shortcuts.reset();
   clearTimeout(idleTimer);
-  clearTimeout(escapeTimer);
   cancel();
   live?.close();
   live = null;
@@ -1323,7 +1337,7 @@ function stop(message = "") {
   }
   visibility?.restore();
   presence?.setToolTip("Potato");
-  globalShortcut.unregister("Escape");
+  stopper.sync();
   ui("reset");
   if (message) problem(message);
 }
@@ -1333,6 +1347,7 @@ function listeningTip() {
     : tr("Potato · Listening");
 }
 function finish(message, kind = "done") {
+  aboutScreen();
   choice.finish();
   // Hands-free: the model already heard that nothing changed and answered.
   if (planProgress?.stopped && /^Stopped at/.test(message)) kind = "note";
@@ -1370,7 +1385,7 @@ function finish(message, kind = "done") {
   } else if (chain.length) dropChain();
   ui("busy", false);
   if (!voice) {
-    if (!numbers.active && !chainTimer) globalShortcut.unregister("Escape");
+    stopper.sync();
     ui("release");
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
@@ -1634,7 +1649,18 @@ const steps = {
 function progress(text) {
   if (text === "Listening…") return ui("listening");
   if (Object.hasOwn(steps, text)) return status(tr(steps[text]));
+  aboutScreen();
   ui("answering", text);
+}
+// Potato keeps its eyes on the screen while it tells what is there.
+let watchesScreen = false;
+function aboutScreen() {
+  const asked = memoryInput || request || "";
+  const on =
+    /\b(?:screen|window|page|tab|desktop|see|look|looking|read|showing|this|here)\b|स्क्रीन/iu.test(
+      asked,
+    );
+  if (on !== watchesScreen) ui("aboutScreen", (watchesScreen = on));
 }
 let executing;
 function spokenDesktop(text) {
@@ -2119,10 +2145,14 @@ async function runBatch(steps, localOnly, resolveStep, expectedWindow) {
   if (executing === epoch || reviewing())
     throw Error("Paused · Another action is pending.");
   const token = (executing = epoch);
+  showDotCursor();
   try {
     return await execute(steps, localOnly, resolveStep, expectedWindow);
   } finally {
     if (executing === token) executing = undefined;
+    // Stay a dot between the steps of one task.
+    dotUntil = Date.now() + 1200;
+    showDotCursor();
   }
 }
 async function keyboardTarget(signal, expected, check) {
@@ -3036,7 +3066,7 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
                     90 + Math.hypot(p.x - start.x, p.y - start.y) * 0.16,
                   ),
                 );
-            mark({ action: "pointer", path, duration });
+            mark({ action: "pointer", path, duration, size: cursorSize() });
             try {
               await delay(duration);
             } finally {
@@ -3169,6 +3199,7 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
           const alreadyVisible = overlay.isVisible();
           const pulse = {
             action: "pulse",
+            size: cursorSize(),
             x: clicked.x - bounds.x,
             y: clicked.y - bounds.y,
           };
@@ -3211,17 +3242,11 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
       }
       if (a === "press") {
         await checkKeys();
-        // Otherwise our global stop shortcut intercepts Escape before it
-        // reaches the active app (e.g. leaving a text box in Excalidraw).
-        const sendEscape =
-          s.text.trim().toLowerCase() === "escape" &&
-          globalShortcut.isRegistered("Escape");
-        if (sendEscape) globalShortcut.unregister("Escape");
-        try {
-          await ownKeys(() => driver.press(s.text, signal));
-        } finally {
-          if (sendEscape && token === epoch && (busy || voice)) watchEscape();
-        }
+        // Otherwise Potato would take its own stop key before it reaches the
+        // active app.
+        await stopper.lend(s.text, () =>
+          ownKeys(() => driver.press(s.text, signal)),
+        );
       }
       if (a === "type" && driver.gnome && !(await driver.typable(s.text)))
         // Terminals paste from the selection, other apps from the clipboard.
@@ -3347,7 +3372,7 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
   }
   return result;
 }
-// The person pressed Stop or Esc, cancelled a picker, or moved the mouse or
+// The person pressed Stop or its key, cancelled a picker, or moved the mouse or
 // typed. That always ends the task, even hands-free.
 function stoppedByPerson(error) {
   return (
@@ -3553,8 +3578,15 @@ function connect(voiceSession = false) {
         includeDesktop ? desktop().describe() : "",
         guard.observe(frame, names),
       ]);
-      if (!includeDesktop || !config.shareDesktop) return controls;
-      return [journal.describe(), windows, controls, memory.describe()]
+      const desktopToo = includeDesktop && config.shareDesktop;
+      // A question about an earlier chat brings the chats it is about.
+      const past =
+        share && provider() !== "minicpm"
+          ? memory.describe(memoryInput, desktopToo)
+          : "";
+      if (!desktopToo)
+        return past ? [controls, past].filter(Boolean).join("\n") : controls;
+      return [journal.describe(), windows, controls, past]
         .filter(Boolean)
         .join("\n");
     },
@@ -3585,6 +3617,8 @@ function connect(voiceSession = false) {
       const token = epoch;
       try {
         validate(steps);
+        // Looking into earlier chats touches nothing on the desktop.
+        if (steps[0].action === "recall") return memory.recall(steps[0].text);
         modelBatches.add(steps);
         if (attempts.unknown)
           throw Error("Previous action unconfirmed. Do not repeat it.");
@@ -3647,7 +3681,7 @@ function connect(voiceSession = false) {
     status: (text) => {
       busy = true;
       ui("busy", true);
-      watchEscape();
+      stopper.sync();
       progress(latin(text));
     },
     frame: async (background = false) => {
@@ -3822,8 +3856,8 @@ async function startListening(requested, automatic) {
   if (requested !== epoch) return;
   if (!client.speech?.recognize) numbers.clear();
   if (client.voiceReady) {
-    watchEscape();
     busy = true;
+    stopper.sync();
     ui("busy", true);
     status(
       hearsDirectly()
@@ -3888,7 +3922,7 @@ async function startListening(requested, automatic) {
   awaitingMic = true;
   ui("busy", false);
   presence?.setToolTip(listeningTip());
-  watchEscape();
+  stopper.sync();
   return {
     capture: !compositor,
     rate: client.rate || 24000,
@@ -4110,8 +4144,7 @@ function scheduleNext(after, ms) {
     } catch {
       if (id === chainId) stop("Could not continue this command.");
     } finally {
-      if (!chainTimer && !numbers.active && !busy && !voice)
-        globalShortcut.unregister("Escape");
+      stopper.sync();
     }
   }, ms);
 }
@@ -4215,10 +4248,10 @@ async function run(input, after) {
   else cancel();
   memoryInput = request = input;
   if (desktopIntent?.kind !== "resume") pendingPlan = null;
-  watchEscape();
   clearTimeout(idleTimer);
   const token = epoch;
   busy = true;
+  stopper.sync();
   ui("busy", true);
   try {
     // Only grant a release window to Enter already held at submission.
@@ -4354,6 +4387,39 @@ async function run(input, after) {
     }
   }
 }
+// The mouse pointer is Potato's dot in Potato's own windows and while Potato
+// works in another app. Everywhere else it is the person's own pointer.
+let dotCursor, dotTimer;
+let dotUntil = 0;
+let dotReady = false;
+function showDotCursor() {
+  if (process.platform !== "win32" || !dotReady) return;
+  clearTimeout(dotTimer);
+  const wait = dotUntil - Date.now();
+  const working = executing !== undefined && executing === epoch;
+  try {
+    if (!working && wait <= 0 && !BrowserWindow.getFocusedWindow())
+      return dotCursor?.restore();
+    if (!dotCursor) {
+      const { DotCursor, windowsCursors } = require("./dot-cursor");
+      dotCursor = new DotCursor(windowsCursors());
+      // Every way of quitting gives the person's own pointer back.
+      process.once("exit", () => dotCursor.restore());
+    }
+    dotCursor.show(
+      theme.accent(),
+      screen.getPrimaryDisplay().scaleFactor,
+      cursorSize(),
+    );
+    if (!working && wait > 0) dotTimer = setTimeout(showDotCursor, wait + 20);
+  } catch (error) {
+    console.error("The dot pointer could not be shown:", error.message);
+  }
+}
+// On by default on Windows, where nothing else starts Potato from the keyboard.
+const spaceShortcuts = () =>
+  config.spaceShortcuts ?? process.platform === "win32";
+const cursorSize = () => config.cursorSize ?? dotSizes.normal;
 function windowFor(file, options) {
   const win = new BrowserWindow({
     frame: false,
@@ -4389,7 +4455,7 @@ function cleanup() {
   stopActiveWatch?.();
   stopActiveWatch = null;
   clearTimeout(idleTimer);
-  clearTimeout(escapeTimer);
+  clearTimeout(stopTimer);
   clearTimeout(clearMarks);
   updates.schedule(false);
   driver.close?.();
@@ -4418,11 +4484,16 @@ if (relaunch) {
 else
   app.whenReady().then(() => {
     if (process.platform === "win32") void loadStoreApps();
+    dotReady = true;
     // Every window that shows the theme hears about a new one.
     theme.init(() => {
       refreshSettings();
       hub?.notify("sync");
-    });
+    }, showDotCursor);
+    // Focus moves between two Potato windows with a blur first.
+    app.on("browser-window-focus", showDotCursor);
+    app.on("browser-window-blur", () => setTimeout(showDotCursor, 60));
+    screen.on("display-metrics-changed", showDotCursor);
     startedAtLogin = login.launchedAtLogin();
     locale = language(app.getPreferredSystemLanguages()[0] || app.getLocale());
     configPath = path.join(app.getPath("userData"), "preferences.json");
@@ -4466,7 +4537,7 @@ else
     memory.init(
       path.join(app.getPath("userData"), "potato-history.enc"),
       safeStorage,
-      config.rememberChats === true,
+      config.rememberChats !== false,
     );
     packagedWhisper();
     useConnectorFolder(path.join(app.getPath("userData"), "connector"));
@@ -4595,20 +4666,31 @@ else
     }
     // Two quick taps on Space turn Potato on, and off again. One tap on its
     // own mutes or unmutes it while it listens.
+    // On Windows that is all it does: the island stays where it is.
+    function spaceTwice() {
+      if (setup?.pressed()) return;
+      if (busy || voice || numbers.active || hub?.occupied())
+        return hub ? hub.halt() : stop();
+      if (!config.onboarded) return open();
+      if (!bar.isVisible()) bar.showInactive();
+      if (isLive(provider())) ui("listen");
+      else hub?.listen();
+    }
     function updateSpaceWatch() {
       stopSpaceWatch?.();
       stopSpaceWatch = null;
-      if (!driver.spaceKey || waylandOnly || !config.spaceShortcuts) return;
+      if (!driver.spaceKey || waylandOnly || !spaceShortcuts()) return;
       stopSpaceWatch = watchDoubleSpace(
         driver.spaceKey,
         () => {
           if (
             bar.isDestroyed() ||
             performance.now() < ownKeysUntil ||
-            reviewing() ||
-            hub?.occupied()
+            reviewing()
           )
             return;
+          if (process.platform === "win32") return spaceTwice();
+          if (hub?.occupied()) return;
           const action = spaceAction({
             island: islandListens(),
             running: island ? island.running : !!(busy || voice),
@@ -4637,8 +4719,9 @@ else
     }
     updateSpaceWatch();
     // GNOME and the Wayland-only mode set their shortcut in the desktop.
+    // Windows has none: two taps on Space start Potato there.
     const shortcutReady =
-      !driver.gnome && !waylandOnly
+      !driver.gnome && !waylandOnly && process.platform !== "win32"
         ? hotkey.start(config.shortcut).then((value) => {
             shortcut = value;
             refreshSettings();
@@ -4709,6 +4792,14 @@ else
           toggleBar: () => toggle(true),
           studio: (data) => studio.command(data),
           personal: (text) => !!studio.parse(text),
+          // The Windows voice reports each sound for the lips. Null ends it.
+          mouth: (id) => ui("viseme", id),
+          stopKey: () => stopper.sync(),
+          chats: () =>
+            memory
+              .chats()
+              .map(({ question, answer, at }) => ({ question, answer, at })),
+          clearChats: () => memory.clear(),
           taskSetting: async (op, value, win) => {
             if (
               op === "micDevice" &&
@@ -4815,14 +4906,14 @@ else
             active: !!(busy || voice || reviewing()),
             voice: !!voice,
             muted: !!muted,
-            spaceShortcuts: !!config.spaceShortcuts,
+            spaceShortcuts: spaceShortcuts(),
             spaceSupported: !!driver.spaceKey,
             smartMouse: linux ? undefined : config.smartMouse !== false,
             planProgress,
             studio: studio.snapshot(),
             rememberChats: memory.persist,
             canRemember: memory.available(),
-            memoryCount: memory.recent().length,
+            memoryCount: memory.chats().length,
             shareDesktop: !!config.shareDesktop,
             startingMic: awaitingMic,
             settingUp: !!setup?.active,

@@ -587,7 +587,7 @@ app
     // The renderer and the frameless native window must agree on the size.
     // An invisible larger window could still intercept desktop clicks.
     await run('over = false; closeSheet(); show("idle")');
-    await check("innerWidth === 240 && innerHeight === 42");
+    await check("innerWidth === 240 && innerHeight === 52");
     assert.deepEqual(
       [bar.getBounds().width, bar.getBounds().height],
       [240, 42],
@@ -647,13 +647,13 @@ app
     await until(() => !bar.isVisible(), "Esc to close the reply, then hide");
     secondLaunch([], false);
     await check(
-      '$("sheet").hidden && innerWidth === 240 && innerHeight === 42',
+      '$("sheet").hidden && innerWidth === 240 && innerHeight === 52',
     );
     await run('$("options").click()');
     await check('innerWidth === 352 && page === "main"');
     await run('$("options").click()');
     await check(
-      "innerWidth === 240 && innerHeight === 42 && document.activeElement === input",
+      "innerWidth === 240 && innerHeight === 52 && document.activeElement === input",
     );
     console.log("Compact bar, long reply and settings round trip passed");
     await send("label مرحبًا");
@@ -977,7 +977,7 @@ app
     assert.ok(voiceCalls > voiceBefore, "manual launch should call voice");
     // Listening is visible and Stop is always in reach.
     await check(
-      'innerHeight === 42 && !$("wave").hidden && !$("stop").hidden && $("stop").getBoundingClientRect().right <= innerWidth',
+      'innerHeight === 52 && !$("wave").hidden && !$("stop").hidden && $("stop").getBoundingClientRect().right <= innerWidth',
     );
     bar.webContents.send("ui", "partial", "where did I go over budget");
     await check(

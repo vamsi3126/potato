@@ -9,13 +9,15 @@
     <title>Potato</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="living-potato.css" />
     <link rel="stylesheet" href="bar.css" />
     <link rel="stylesheet" href="brand.css" />
   </head>
   <body>
     <main id="bar" class="surface">
+      <span id="halo" aria-hidden="true"></span>
       <form id="command">
-        <img src="potato.svg" alt="" title="Drag to move Potato" />
+        <div id="face" title="Drag to move Potato"></div>
         <canvas id="wave" hidden></canvas>
         <i id="rec" hidden></i>
         <input
@@ -45,21 +47,21 @@
           aria-label="Stop"
           hidden
         ></button>
+        <div id="tools" hidden>
+          <button id="typing" type="button" class="rnd"></button>
+          <button id="options" type="button" class="rnd"></button>
+          <button
+            id="hideBar"
+            type="button"
+            class="rnd"
+            title="Hide island"
+            aria-label="Hide island"
+          ></button>
+        </div>
       </form>
       <section id="sheet" hidden></section>
       <section id="settings" hidden></section>
     </main>
-    <div id="tools" hidden>
-      <button id="typing" type="button" class="rnd"></button>
-      <button id="options" type="button" class="rnd"></button>
-      <button
-        id="hideBar"
-        type="button"
-        class="rnd"
-        title="Hide island"
-        aria-label="Hide island"
-      ></button>
-    </div>
     <div id="barHint" hidden>
       <div class="surface" role="status">
         <kbd></kbd><span>Show / hide bar</span>
@@ -70,6 +72,7 @@
     <script src="ai.js"></script>
     <script src="ui.js"></script>
     <script src="wave.js"></script>
+    <script src="living-potato.js"></script>
     <script src="mic-input.js"></script>
     <script src="bar.js"></script>
     <script src="color-picker.js"></script>

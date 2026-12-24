@@ -125,6 +125,20 @@ const themeNames = {
   custom: "Custom",
 };
 
+// The dot changes while the slider moves, so its size can be seen at once.
+function cursorSlider() {
+  const { least, most } = prefs.cursorSizes;
+  const range = h("input", {
+    type: "range",
+    min: String(least),
+    max: String(most),
+    "aria-label": tr("Cursor size"),
+  });
+  range.value = prefs.cursorSize;
+  range.oninput = () =>
+    quietly((value) => set("cursorSize", value))(Number(range.value));
+  return h("label.cursorSize", null, h("span", null, tr("Cursor size")), range);
+}
 const pages = {
   themes() {
     const custom = h("div");
@@ -154,6 +168,7 @@ const pages = {
         }),
       ),
       custom,
+      ...(prefs.platform === "win32" ? [cursorSlider()] : []),
     ];
   },
   main() {
@@ -180,12 +195,13 @@ const pages = {
         tr(off ? "Something is off" : "Everything is on"),
         { warn: off },
       ),
-      section(
-        "shortcut",
-        tr("Shortcut"),
-        prefs.shortcutKeys.join(" ") || tr("Not set"),
-        { warn: !prefs.shortcutKeys.length && !prefs.shortcutFixed },
-      ),
+      prefs.platform !== "win32" &&
+        section(
+          "shortcut",
+          tr("Shortcut"),
+          prefs.shortcutKeys.join(" ") || tr("Not set"),
+          { warn: !prefs.shortcutKeys.length && !prefs.shortcutFixed },
+        ),
       section("themes", tr("Themes"), tr(themeNames[prefs.theme])),
       prefs.platform !== "linux" &&
         row(

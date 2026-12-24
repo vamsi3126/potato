@@ -72,7 +72,7 @@ function intent(raw, phrases) {
   let m;
   if (
     (m =
-      /^(?:what did (?:we discuss|i ask) about|search my (?:recent )?history for) (.+)$/i.exec(
+      /^(?:what (?:did|had|have) (?:we|i) (?:discuss|talk|ask|say)(?:ed)?(?: (?:earlier|before))? about|search my (?:recent |chat )?history for) (.+?)(?: (?:earlier|before|last time|yesterday))?$/i.exec(
         text,
       ))
   )

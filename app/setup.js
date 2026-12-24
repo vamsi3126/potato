@@ -58,26 +58,6 @@ const place = {
 };
 const at = (name) => path().indexOf(place[name] || name);
 
-function rail() {
-  const last = path().length - 1;
-  const now = at(step) / last;
-  const ticks = [];
-  for (let i = 0; i <= last * 4; i++) {
-    const part = i / (last * 4);
-    const classes = [i % 4 ? "" : "tall", part <= now ? "done" : ""];
-    ticks.push(
-      h("i", {
-        class: classes.join(" ").trim() || null,
-        style: `top:${(1 - part) * 368}px`,
-      }),
-    );
-  }
-  const before = $("needle")?.style.top || "368px";
-  const needle = h("i", { id: "needle", style: "top:" + before });
-  $("rail").replaceChildren(...ticks, needle);
-  needle.getBoundingClientRect();
-  needle.style.top = (1 - now) * 368 - 0.7 + "px";
-}
 const announce = (text) => ($("live").textContent = text);
 function copy(title, text, top) {
   const order = tr("Step {now} of {total}", {
@@ -134,7 +114,6 @@ function go(next, problem = "") {
   if (next !== "voice") asked = false;
   scene.climb(heights[next]);
   $("win").classList.toggle("bright", next === "ready");
-  rail();
   sky.send("step", next);
   screens[next]();
   // Keyboard and screen reader start at the heading, then the main button.
@@ -300,11 +279,14 @@ const screens = {
       h(
         "button.way" + (kind ? "." + kind : ""),
         { onclick: () => go(next) },
-        badge && h("em", null, badge),
-        draw(icon),
+        h("span.pic", null, draw(icon)),
         h("span", null, h("strong", null, title), h("small", null, text)),
+        badge && h("em", null, badge),
       );
+    const face = h(".in.d1", { id: "hello", "aria-hidden": "true" });
+    new LivingPotato(face);
     show(
+      face,
       copy(
         tr("Choose your AI"),
         tr(
@@ -996,7 +978,7 @@ const screens = {
     );
   },
   shortcut() {
-    const keys = prefs.shortcutKeys;
+    const keys = prefs.doubleSpace ? ["Space", "Space"] : prefs.shortcutKeys;
     if (!keys.length) {
       show(
         copy(
@@ -1022,7 +1004,9 @@ const screens = {
       h(".keys.in", null, ...caps),
       copy(
         tr("Call it from anywhere"),
-        tr("Press {keys} together.", { keys: spelled(keys) }),
+        prefs.doubleSpace
+          ? tr("Tap Space twice, quickly.")
+          : tr("Press {keys} together.", { keys: spelled(keys) }),
       ),
       foot(link(tr("Skip"), after)),
     );
@@ -1086,18 +1070,24 @@ const screens = {
           (seen
             ? on(tr("Screen access"))
             : off(tr("Screen access is off."), "access")),
-        keys.length > 0 && on(keys.join(mac() ? " " : " + ")),
+        prefs.doubleSpace
+          ? on(tr("Double-tap Space"))
+          : keys.length > 0 && on(keys.join(mac() ? " " : " + ")),
       ),
       copy(
         tr("Potato is ready"),
-        keys.length
+        prefs.doubleSpace
           ? tr(
-              mac()
-                ? "Press {keys} whenever you need it. It’s also in your menu bar and Dock."
-                : "Press {keys} whenever you need it. It’s also in your tray and taskbar.",
-              { keys: spelled(keys) },
+              "Double-tap Space whenever you need it. It’s also in your tray and taskbar.",
             )
-          : tr("Open it from the tray whenever you need it."),
+          : keys.length
+            ? tr(
+                mac()
+                  ? "Press {keys} whenever you need it. It’s also in your menu bar and Dock."
+                  : "Press {keys} whenever you need it. It’s also in your tray and taskbar.",
+                { keys: spelled(keys) },
+              )
+            : tr("Open it from the tray whenever you need it."),
       ),
       foot(
         prefs.startAtLoginAvailable && toggle,
@@ -1240,9 +1230,11 @@ async function pressed() {
   for (const key of keys) key.classList.remove("down");
   if (step !== "shortcut" || $("next")) return;
   view.querySelector("h1").textContent = tr("There it is");
-  $("sub").textContent = tr(
-    "Same keys to hide it. You can pick a different shortcut in Settings.",
-  );
+  $("sub").textContent = prefs.doubleSpace
+    ? tr("Tap twice again to stop Potato, or press Delete.")
+    : tr(
+        "Same keys to hide it. You can pick a different shortcut in Settings.",
+      );
   announce(tr("There it is"));
   const next = primary(tr("Continue"), after);
   view.querySelector(".foot").lastChild.replaceWith(next);

@@ -106,6 +106,33 @@ function tab(id) {
   // Drawn again each time, so a key that was shown is hidden.
   keyList = "";
   if (id === "models") loadKeys();
+  if (id === "history") loadChats().catch(() => {});
+}
+// Saved chats, newest first. Their text is shown as it is, never as markup.
+async function loadChats() {
+  const chats = (await pilot.send("chats")) || [];
+  $("chats").replaceChildren(
+    ...chats.reverse().map(({ question, answer, at }) => {
+      const row = document.createElement("div"),
+        asked = document.createElement("b"),
+        time = document.createElement("time");
+      asked.textContent = question;
+      time.textContent = new Date(at).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      row.append(time, asked);
+      if (answer) {
+        const reply = document.createElement("p");
+        reply.textContent = answer;
+        row.append(reply);
+      }
+      return row;
+    }),
+  );
+  $("chats").classList.toggle("none", !chats.length);
 }
 function toast(msg) {
   $("toast").hidden = false;
@@ -227,7 +254,7 @@ function paint(d) {
   $("memoryInfo").textContent =
     (d.canRemember ? "" : "Device encryption unavailable. Session only. ") +
     (d.memoryCount || 0) +
-    " / 16 entries · Try “What did I ask last?”";
+    " / 200 chats · Try “What did we discuss about Java?”";
   $("chooseFile").disabled = !!d.active;
   $("forgetFile").disabled = !!d.active;
   $("showFile").disabled = !!d.active;
@@ -237,8 +264,8 @@ function paint(d) {
     "Saved screenshots and chosen files appear here until you clear them or quit.";
   $("routineInfo").textContent =
     d.review === "never"
-      ? "Potato does what you say without asking, and the mouse doesn’t pause it. A wrong click could send, buy or delete something. Press Esc to stop."
-      : "Potato asks before some actions. Press Esc to stop.";
+      ? "Potato does what you say without asking, and the mouse doesn’t pause it. A wrong click could send, buy or delete something. Press Delete to stop."
+      : "Potato asks before some actions. Press Delete to stop.";
   $("updates").hidden = !d.updatable;
   current = d;
   if (d.kind === "micInput") tab("voice");
@@ -413,6 +440,7 @@ function paint(d) {
     if ($("feed").children.length > 60) $("feed").lastChild.remove();
     $("latest").textContent = message + "  ›";
     if (d.kind === "error" || d.text.startsWith("Try open")) toast(d.text);
+    if (!$("history").hidden) loadChats().catch(() => {});
   }
 }
 async function action(op, data) {
@@ -566,7 +594,9 @@ $("copy").onclick = async () => {
     toast("http://localhost:11434/v1");
   }
 };
-$("clear").onclick = () => {
+$("clear").onclick = async () => {
+  await pilot.send("clearChats");
+  await loadChats();
   $("feed").replaceChildren();
   $("latest").textContent = "View activity";
 };
@@ -577,7 +607,9 @@ document.querySelector("form").onsubmit = async (e) => {
     $("prompt").value = "";
 };
 document.onkeydown = (e) => {
-  if (e.key === "Escape" && !dialog.open) action("stop");
+  // In a text box Delete edits the text.
+  const editing = e.target.matches?.("input, textarea, select");
+  if (e.key === "Delete" && !dialog.open && !editing) action("stop");
 };
 const studioAction = (op, data = {}) => action("studio", { op, ...data });
 function jobHint() {

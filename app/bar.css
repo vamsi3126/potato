@@ -1,24 +1,102 @@
-/* The bar and the sheet that opens below it. See design/COMPONENTS.md. */
+/* The island, and the sheet that opens below it. */
 #bar {
-  border-radius: var(--radius-sheet);
+  border-radius: var(--radius-window);
+  isolation: isolate;
   margin: 0 auto;
   overflow: hidden;
+  position: relative;
   transition: width var(--motion-move) var(--ease-out);
   width: 240px;
+}
+/* Halo: a dark island, day and night, with a light in the theme's color that
+   runs around its edge. A dark theme color is lifted so the light shows. */
+:root {
+  --halo: var(--color-primary);
+  --night: color-mix(in srgb, var(--halo) 7%, black);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --halo: color-mix(in srgb, var(--color-primary) 55%, white);
+  }
+}
+#bar:not(:has(> section:not([hidden]))),
+#barHint .surface {
+  --color-text: white;
+  --color-text-2: color-mix(in srgb, white 80%, transparent);
+  --color-text-3: color-mix(in srgb, white 66%, transparent);
+  --color-primary: var(--halo);
+  --color-ice: var(--halo);
+  --color-on-light: black;
+  --color-fill: color-mix(in srgb, white 13%, transparent);
+  --color-fill-hover: color-mix(in srgb, white 26%, transparent);
+  --color-line: color-mix(in srgb, var(--halo) 45%, transparent);
+  background: var(--night);
+  box-shadow: none;
+  color: var(--color-text);
+}
+#halo {
+  display: none;
+}
+#bar:not(:has(> section:not([hidden]))) #halo {
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  position: absolute;
+  z-index: -1;
+}
+#halo::before {
+  animation: halo 6s linear infinite;
+  aspect-ratio: 1;
+  background: conic-gradient(
+    var(--color-line) 6%,
+    var(--halo) 22%,
+    white 26%,
+    var(--color-line) 30% 56%,
+    var(--halo) 72%,
+    white 76%,
+    var(--color-line) 80%
+  );
+  content: "";
+  left: 50%;
+  margin: calc(-52% - 10px) 0 0 -52%;
+  position: absolute;
+  top: 50%;
+  width: calc(104% + 20px);
+}
+/* What the light leaves dark, with a soft glow along the inside. */
+#halo::after {
+  background: var(--night);
+  border-radius: var(--radius-sheet);
+  box-shadow: inset 0 0 14px -3px var(--halo);
+  content: "";
+  inset: 2px;
+  position: absolute;
+}
+.listening #halo::before,
+.working #halo::before {
+  animation-duration: 2.6s;
+}
+@keyframes halo {
+  to {
+    transform: rotate(1turn);
+  }
 }
 #command {
   align-items: center;
   display: flex;
   gap: 9px;
-  height: 42px;
-  padding: 0 6px 0 7px;
+  height: 52px;
+  padding: 0 9px 0 8px;
 }
-#command img {
+/* The living potato. */
+#face {
   -webkit-app-region: drag;
-  border-radius: var(--radius-small);
   flex: none;
-  height: 28px;
-  width: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #halo::before {
+    animation: none;
+  }
 }
 #prompt {
   background: none;
@@ -30,7 +108,7 @@
   user-select: text;
 }
 #prompt::placeholder {
-  color: var(--color-text-3);
+  color: var(--color-text-2);
   opacity: 1;
 }
 #words {
@@ -46,6 +124,7 @@
   height: 26px;
   width: 104px;
 }
+.rest #wave,
 .listening:not(.heard) #wave {
   flex: 1;
 }
@@ -63,24 +142,17 @@
   margin: 0 2px;
   width: 9px;
 }
-/* The buttons float under the island and stay where they are. */
+/* The buttons sit at the end of the island. */
 #tools {
   display: flex;
-  gap: 8px;
-  justify-content: center;
-  padding-top: 6px;
+  flex: none;
+  gap: 6px;
 }
-#tools .rnd {
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-}
-#tools .rnd:hover {
-  background: var(--color-fill-hover);
+#tools[hidden] {
+  display: none;
 }
 .rest #words {
   -webkit-app-region: drag;
-  text-align: center;
-  padding-right: 34px;
 }
 .fold {
   display: flex;
@@ -193,4 +265,15 @@
 /* Focus moves to the title when a page opens. It isn't a control. */
 .head [role="heading"]:focus {
   outline: none;
+}
+/* How big Potato's dot is. */
+.cursorSize {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  padding: 12px 2px 6px;
+}
+.cursorSize input {
+  accent-color: var(--color-primary);
+  flex: 1;
 }

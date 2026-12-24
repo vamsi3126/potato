@@ -52,7 +52,6 @@
             </div>
           </div>
         </div>
-        <button data-op="stop" id="stop"><i data-icon="stop"></i>Stop <kbd>Esc</kbd></button>
       </div>
     </header>
     <main>
@@ -258,7 +257,7 @@
             <h3>Approvals and desktop control</h3>
             <p id="routineInfo">
               Potato runs routine actions directly. A screenshot-only match still
-              asks for confirmation. Press Esc to stop.
+              asks for confirmation. Press Delete to stop.
             </p>
             <label class="line"><input type="checkbox" id="routine" /> Allow always</label>
             <label class="line"><input type="checkbox" id="mousePause" /> Pause when I move the mouse</label>
@@ -290,15 +289,15 @@
             <h3>Conversation memory</h3>
             <label class="line"><input type="checkbox" id="rememberChats" /> Remember after restart</label>
             <p>
-              Potato keeps up to 16 recent requests, short replies and app names for
-              30 minutes in this session. Turn this on to start a new encrypted
-              history on this device for up to seven days. Switching it off clears
-              that history.
+              Potato keeps your last 200 requests and replies, encrypted on this
+              device. See them in Activity. Switched off, it clears them and keeps
+              new ones for 30 minutes only. Anything that looks like a password or
+              a card number is never kept.
             </p>
             <p>
-              If desktop sharing and saved memory are both on, supported AI requests
-              can include up to three previous exchanges. Avoid sharing sensitive
-              information.
+              When you ask about something earlier, the chats that match are sent
+              to your AI with the question. With desktop sharing on, up to three
+              previous exchanges go with every supported request.
             </p>
             <p id="memoryInfo"></p>
             <p>
@@ -392,9 +391,11 @@
       </section>
       <section hidden id="history">
         <h1>Activity</h1>
-        <p>Recent events on this device. Cleared on exit.</p>
+        <p>Your last 200 chats, kept encrypted on this device.</p>
         <button data-op="demo" id="demo" hidden>Test Freefall offline</button>
         <button id="clear">Clear</button>
+        <div id="chats"></div>
+        <h2>This session</h2>
         <div id="feed" role="log"></div>
       </section>
     </main>

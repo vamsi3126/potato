@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 const input = $("prompt");
 const panel = $("bar");
 const wave = new Wave($("wave"));
+const potato = new LivingPotato($("face"));
 $("typing").append(draw("pencil"));
 $("options").append(draw("down"));
 $("go").append(draw("mic"));
@@ -41,7 +42,7 @@ video.muted = true;
 
 // The window is transparent, so it must never be larger than what is drawn.
 // Grow it before the bar grows and shrink it after, or the edges are cut off.
-let size = { width: 240, height: 42 },
+let size = { width: 240, height: 42 }, // The window opens this small.
   shrink;
 const measure = document.createElement("canvas").getContext("2d");
 function boxOpen() {
@@ -49,16 +50,20 @@ function boxOpen() {
 }
 function wantedWidth() {
   if (!$("sheet").hidden || !$("settings").hidden) return 352;
-  if (mode === "idle" && (!hint || input.value)) return boxOpen() ? 300 : 200;
-  if (mode === "listening" && !said && !muted) return 190;
+  if (mode === "idle" && (!hint || input.value)) return boxOpen() ? 430 : 336;
+  if (mode === "listening" && !said && !muted) return 290;
   const style = getComputedStyle(input);
   measure.font = style.font || style.fontSize + " sans-serif";
-  const extra = { listening: 180, paused: 88 + $("carry").offsetWidth };
+  const extra = {
+    idle: 250,
+    listening: 210,
+    paused: 118 + $("carry").offsetWidth,
+  };
   return Math.min(
-    400,
+    440,
     Math.max(
       220,
-      Math.ceil(measure.measureText(said || hint).width) + (extra[mode] || 118),
+      Math.ceil(measure.measureText(said || hint).width) + (extra[mode] || 148),
     ),
   );
 }
@@ -83,7 +88,7 @@ function shortcutHint(keys) {
   fit();
 }
 function drawn() {
-  return panel.offsetHeight + $("tools").offsetHeight + barHint.offsetHeight;
+  return panel.offsetHeight + barHint.offsetHeight;
 }
 function fit() {
   const width = wantedWidth();
@@ -103,6 +108,15 @@ function setRoom() {
 }
 setRoom();
 
+// Potato looks at the screen while it works on it, and while it tells about
+// it. Otherwise it looks at the person.
+let telling = false,
+  spoken = false;
+function face() {
+  const speaking = spoken || replySources.size > 0;
+  const answering = mode === "working" && said === tr("Answering");
+  potato.watch(answering || speaking ? telling : busy || mode === "working");
+}
 function announce(text) {
   if ($("live").textContent !== text) $("live").textContent = text;
 }
@@ -124,17 +138,20 @@ function refresh() {
       ? tr("Ask a follow-up…")
       : hint || tr("Ask Potato…");
   $("words").hidden =
-    (idle && !rest) || (mode === "listening" && !said && !quiet);
+    (idle && !(rest && hint)) || (mode === "listening" && !said && !quiet);
   $("words").textContent = quiet
     ? tr("Muted · Tap Space to unmute")
     : rest
-      ? hint ||
-        (["standby", "armed", "awake"].includes(wake)
-          ? tr("Say “Hey Potato”")
-          : "Potato")
+      ? hint
       : said;
+  panel.classList.toggle("working", busy || mode === "working");
+  // The island has no words at rest. Its potato says how to begin.
+  $("face").title =
+    rest && ["standby", "armed", "awake"].includes(wake)
+      ? tr("Say “Hey Potato”")
+      : "Potato";
   $("rec").hidden = !recording;
-  $("wave").hidden = mode !== "listening" || quiet;
+  $("wave").hidden = !(rest && !hint) && (mode !== "listening" || quiet);
   $("tools").hidden =
     !idle || running || !!prefs?.wayland || !$("settings").hidden;
   for (const [id, text] of [
@@ -152,7 +169,7 @@ function refresh() {
   // Typing works without a microphone. The button then sends what's written.
   const voiceOff = prefs?.wayland || prefs?.voice === false;
   $("go").hidden =
-    rest || running || recording || ["paused", "done"].includes(mode)
+    running || recording || ["paused", "done"].includes(mode)
       ? true
       : voiceOff && !typed;
   $("go").classList.toggle("mic", !typed);
@@ -160,8 +177,12 @@ function refresh() {
   $("go").replaceChildren(draw(typed ? "send" : "mic"));
   $("go").title = tr(typed ? "Send" : "Start listening");
   $("go").setAttribute("aria-label", $("go").title);
+  face();
   if (mode === "listening" && !quiet) wave.start();
-  else wave.stop();
+  else {
+    wave.stop();
+    if (!$("wave").hidden) requestAnimationFrame(() => wave.calm());
+  }
   if (!idle || running || typed || !$("settings").hidden || !$("sheet").hidden)
     shortcutHint(null);
   fit();
@@ -343,7 +364,32 @@ function releaseDisplay() {
 // Play adjacent PCM chunks on one clock. The browser resamples output to
 // the context rate. Only the microphone source is wired into the worklet.
 const replySources = new Set();
-let nextReply = 0;
+let nextReply = 0,
+  ears;
+// What is being heard right now shapes Potato's mouth, frame by frame.
+function lips() {
+  if (ears) return;
+  const samples = new Float32Array(512),
+    bins = new Uint8Array(256);
+  const step = () => {
+    if (!replySources.size || !ears) {
+      ears?.disconnect();
+      ears = null;
+      potato.speak(0);
+      return face();
+    }
+    ears.getFloatTimeDomainData(samples);
+    ears.getByteFrequencyData(bins);
+    potato.speak(...shape(samples, bins));
+    requestAnimationFrame(step);
+  };
+  ears = context.createAnalyser();
+  ears.fftSize = 512;
+  ears.smoothingTimeConstant = 0.4;
+  ears.connect(context.destination);
+  requestAnimationFrame(step);
+  face();
+}
 function stopReplyAudio() {
   for (const source of replySources) {
     source.stop();
@@ -369,7 +415,8 @@ function playReply(bytes) {
     samples[i] = pcm.getInt16(i * 2, true) / 32768;
   const source = context.createBufferSource();
   source.buffer = buffer;
-  source.connect(context.destination);
+  lips();
+  source.connect(ears);
   source.onended = () => {
     replySources.delete(source);
     source.disconnect();
@@ -544,7 +591,7 @@ document.onkeydown = (e) => {
     if (kind === "offer") sky.send("next", "daily:later");
     closeSheet();
     refresh();
-  } else sky.send("hide");
+  } else if (mode === "idle") sky.send("hide");
 };
 function capture() {
   if (opening) return opening;
@@ -668,6 +715,15 @@ sky.on("ui", async (name, data) => {
     case "voiceAudio":
       playReply(data);
       break;
+    case "viseme":
+      spoken = data !== null;
+      potato.viseme(data);
+      face();
+      break;
+    case "aboutScreen":
+      telling = data;
+      face();
+      break;
     case "silence":
       stopReplyAudio();
       break;
@@ -703,6 +759,7 @@ sky.on("ui", async (name, data) => {
       mode = "working";
       said = tr("Answering");
       showReply(data);
+      face();
       break;
     }
     case "partial":

@@ -435,6 +435,8 @@ class Gemini {
     // Only the user's transcript can choose a local desktop request.
     turn.desktop =
       !turn.declined && this.performDesktop && this.desktopRequest?.(raw);
+    // The AI tells about an earlier chat aloud. It looks it up with recall.
+    if (this.streaming && turn.desktop?.op === "history") turn.desktop = null;
     if (turn.desktop) {
       if (turn.desktop.kind === "new_tab") this.prepareTabs?.();
       turn.launch = turn.builtin = turn.target = turn.afterLaunch = null;
@@ -650,7 +652,7 @@ class Gemini {
         turn.emptyBoundary &&
         e.calls?.some((c) =>
           c.args?.steps?.some?.(
-            (s) => !["label", "box", "wait"].includes(s?.action),
+            (s) => !["label", "box", "wait", "recall"].includes(s?.action),
           ),
         )
       ) {
@@ -1237,7 +1239,8 @@ class Gemini {
         if (
           !skip &&
           input.some(
-            (step) => !["wait", "label", "box", "line"].includes(step.action),
+            (step) =>
+              !["wait", "label", "box", "line", "recall"].includes(step.action),
           )
         ) {
           turn.attempted = true;

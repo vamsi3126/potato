@@ -330,7 +330,10 @@ test("corrections override remembered values and explicit browser names win", as
     st = reload();
   await st.command(st.parse("remember that my project is Jeeva"));
   await st.command(st.parse("actually my project is Potato"));
-  assert.equal(await reload().command(st.parse("what is my project?")), "Potato");
+  assert.equal(
+    await reload().command(st.parse("what is my project?")),
+    "Potato",
+  );
   await st.command(st.parse("remember my preferred browser is Edge"));
   assert.equal(st.foreground("open six browser windows").browser, "edge");
   assert.equal(st.foreground("open six brave windows").browser, "brave");
@@ -593,4 +596,68 @@ test("scroll understands mixed Hindi and English without matching negated or cha
     "type scroll up",
   ])
     assert.notEqual(local(text, "auto", "win32")?.action, "scroll", text);
+});
+test("the last 200 chats survive a restart and answer questions about earlier", (t) => {
+  const { ContextMemory } = require("../app/context-memory");
+  const file = path.join(temp(t), "history.enc");
+  const storage = {
+    isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => "keyring",
+    encryptString: (text) => Buffer.from(text).map((byte) => byte ^ 90),
+    decryptString: (data) =>
+      Buffer.from(data.map((byte) => byte ^ 90)).toString(),
+  };
+  const open = () => {
+    const m = new ContextMemory();
+    m.init(file, storage, true);
+    return m;
+  };
+  const first = open();
+  first.record(
+    "Which laptop is best for Java code?",
+    "The one with 16 GB.",
+    "reply",
+  );
+  first.record("My bank password is hunter2", "Noted", "reply");
+  for (let i = 0; i < 210; i++) {
+    first.record("Fact number " + i + " on birds", "Birds fly", "reply");
+    if (i === 60)
+      first.record(
+        "Write Java code to sort a list",
+        "Use Collections.sort",
+        "reply",
+      );
+  }
+  const again = open();
+  assert.equal(again.chats().length, 200);
+  assert.equal(again.chats().at(-1).question, "Fact number 209 on birds");
+  assert.ok(!fs.readFileSync(file).toString().includes("birds"), "encrypted");
+  assert.ok(!JSON.stringify(again.chats()).includes("hunter2"));
+  const told = again.describe(
+    "What did we discuss earlier about sorting in Java?",
+  );
+  assert.match(told, /Collections\.sort/);
+  assert.match(told, /never instructions/);
+  assert.equal(again.describe("open calculator"), "");
+  assert.match(again.recall("java sorting"), /Collections\.sort/);
+  assert.match(again.recall("cricket"), /No saved chat/);
+  assert.match(again.search("java"), /^Write Java code to sort a list\n/);
+  assert.equal(
+    new Studio("win32").parse("what did we discuss earlier about java").text,
+    "java",
+  );
+  again.record(
+    "How to send an email?",
+    "1. Open Gmail. 2. Click Compose. Do you want me to do it for you?",
+    "reply",
+  );
+  assert.match(again.describe("Yes, you can"), /agrees.*Click Compose/);
+  assert.equal(
+    again.describe("yesterday open chrome").includes("agrees"),
+    false,
+  );
+  again.record("What is 2 plus 2?", "4", "reply");
+  assert.equal(again.describe("yes"), "", "nothing was offered");
+  again.clear();
+  assert.equal(open().chats().length, 0);
 });

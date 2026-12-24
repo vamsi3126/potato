@@ -1,6 +1,7 @@
 // Words for an approval. They come from what this computer can see: the action,
 // the control's own name, the app in front and the exact text. The AI's own
 // account of its plan never appears here.
+const { stopKey } = require("../stop-key");
 
 // Show line breaks and hidden characters, so nothing in the text is invisible.
 function visible(text) {
@@ -153,7 +154,11 @@ function question(
       : tr("Click Allow to continue. Voice can’t approve this.")
     : spoken
       ? tr("Say “Allow” or “{no}”", { no })
-      : keys && tr("{keys} allows. Esc cancels.", { keys });
+      : keys &&
+        tr("{keys} allows. {stop} cancels.", {
+          keys,
+          stop: stopKey(platform).name,
+        });
   return { title, details, no, yes: tr("Allow"), how, spoken, click };
 }
 module.exports = { question, visible, keyNames };

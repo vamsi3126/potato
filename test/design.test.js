@@ -166,7 +166,6 @@ test("Potato styles gain no raw colors, text sizes or corners", () => {
     "island.css": 19,
     "potato.css": 29,
     "label.css": 3,
-    "overlay.html": 1,
     "pulse.css": 22,
     "controls/review.css": 25,
   };

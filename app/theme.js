@@ -143,11 +143,22 @@ const read = (name) => {
     return "";
   }
 };
-// The notch island stays black, and marks drawn over other apps keep the one
-// color that is clear on any page.
-const plain = (url) => /\/(?:island|overlay)\.html$/.test(url);
+// The theme's own color: what buttons, the pointer dot and the glow use.
+const accent = () =>
+  mode === "custom"
+    ? palette(color).accent
+    : nativeTheme.shouldUseDarkColors
+      ? "#d5b36a"
+      : start;
+// The notch island stays black. Marks drawn over other apps keep the one color
+// that is clear on any page, but Potato's pointer follows the theme.
+function sheet(url) {
+  if (/\/island\.html$/.test(url)) return "";
+  if (/\/overlay\.html$/.test(url)) return `:root{--color-dot:${accent()}}`;
+  return mode === "custom" ? css(color) : "";
+}
 async function paint(contents) {
-  if (contents.isDestroyed() || plain(contents.getURL())) return;
+  if (contents.isDestroyed()) return;
   // One change at a time per window, or a fast drag leaves old styles behind.
   const entry = styled.get(contents) || {};
   styled.set(contents, entry);
@@ -160,8 +171,8 @@ async function paint(contents) {
     do {
       entry.again = false;
       const before = entry.key;
-      entry.key =
-        mode === "custom" ? await contents.insertCSS(css(color)) : undefined;
+      const style = sheet(contents.getURL());
+      entry.key = style ? await contents.insertCSS(style) : undefined;
       if (before) await contents.removeInsertedCSS(before);
     } while (entry.again);
   } catch {
@@ -174,10 +185,14 @@ function apply() {
   nativeTheme.themeSource =
     mode === "custom" ? (palette(color).dark ? "dark" : "light") : mode;
   for (const win of BrowserWindow.getAllWindows()) paint(win.webContents);
+  tinted(accent());
 }
 let changed = () => {};
-function init(onChange) {
+let tinted = () => {};
+// onAccent hears the theme's color at the start and each time it changes.
+function init(onChange, onAccent = tinted) {
   changed = onChange;
+  tinted = onAccent;
   const before = read("potato-theme.txt");
   if (modes.includes(before)) mode = before;
   const last = read("potato-color.txt");
@@ -188,6 +203,13 @@ function init(onChange) {
       paint(win.webContents);
     }),
   );
+  // On the system theme, day and night can change while Potato runs.
+  nativeTheme.on("updated", () => {
+    for (const win of BrowserWindow.getAllWindows())
+      if (/\/overlay\.html$/.test(win.webContents.getURL()))
+        paint(win.webContents);
+    tinted(accent());
+  });
   apply();
 }
 let timer;
@@ -228,6 +250,7 @@ const background = () =>
       : "#faf7ef";
 
 module.exports = {
+  accent,
   background,
   contrast,
   css,

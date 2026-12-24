@@ -184,17 +184,6 @@ nav .selected::after {
   justify-content: flex-end;
   gap: 10px;
 }
-#stop {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 13px 5px 10px;
-}
-#stop svg {
-  fill: currentColor;
-  width: 15px;
-  height: 15px;
-}
 
 /* Bottom: status line */
 footer {
@@ -771,9 +760,11 @@ input[type="checkbox"]:disabled {
 }
 
 /* Activity */
+#chats,
 #feed {
   margin-top: 18px;
 }
+#chats div,
 #feed div {
   padding: 14px 0;
   border-top: 1px solid var(--line);
@@ -785,6 +776,14 @@ time {
   color: var(--muted);
   font-size: var(--small);
   font-variant-numeric: tabular-nums;
+}
+#chats p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+#chats.none::before {
+  color: var(--muted);
+  content: "No chats yet.";
 }
 #feed .error {
   color: var(--bad);

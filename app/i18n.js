@@ -135,6 +135,12 @@ const korean = {
   "Open it from the tray": "트레이에서 열기",
   "Other apps already use the usual shortcuts. You can choose your own keys in Settings.":
     "일반적인 단축키는 다른 앱에서 이미 사용 중입니다. 설정에서 원하는 키를 선택할 수 있습니다.",
+  "Tap Space twice, quickly.": "스페이스 바를 빠르게 두 번 누르세요.",
+  "Tap twice again to stop Potato, or press Delete.":
+    "다시 두 번 누르거나 Delete 키를 누르면 Potato가 멈춥니다.",
+  "Double-tap Space": "스페이스 바 두 번",
+  "Double-tap Space whenever you need it. It’s also in your tray and taskbar.":
+    "필요할 때 스페이스 바를 두 번 누르세요. 트레이와 작업 표시줄에도 있습니다.",
   "Call it from anywhere": "어디서든 불러오세요",
   "Press {keys} together.": "{keys}를 함께 누르세요.",
   "Try it for real": "직접 해 보세요",
@@ -367,8 +373,8 @@ const korean = {
   "Finish setup": "설정 마치기",
   "Turn on microphone": "마이크 켜기",
   "Turn on access": "접근 권한 켜기",
-  "Stopped. Press Esc again to hide.":
-    "중지했습니다. 숨기려면 Esc를 다시 누르세요.",
+  "Stopped. Press {key} again to hide.":
+    "중지했습니다. 숨기려면 {key} 키를 다시 누르세요.",
   "Opening {name}": "{name} 여는 중",
   "Switching to {name}": "{name}(으)로 전환하는 중",
   "Next: {text}": "다음: {text}",
@@ -499,6 +505,7 @@ const korean = {
   "Pause when I move the mouse": "마우스를 움직이면 일시 정지",
   Easily: "민감하게",
   Less: "둔감하게",
+  "Cursor size": "커서 크기",
   "Slower mouse": "느린 마우스",
   "So you can follow along": "움직임을 따라 볼 수 있게",
   "Share button names": "버튼 이름 공유",
@@ -615,7 +622,8 @@ const korean = {
   "Click Allow to continue. Voice can’t approve this.":
     "계속하려면 ‘허용’을 클릭하세요. 이 작업은 음성으로 승인할 수 없습니다.",
   "Say “Allow” or “{no}”": "“허용” 또는 “{no}”이라고 말하세요",
-  "{keys} allows. Esc cancels.": "{keys} 키로 허용하고 Esc 키로 취소합니다.",
+  "{keys} allows. {stop} cancels.":
+    "{keys} 키로 허용하고 {stop} 키로 취소합니다.",
   "Waiting for you": "응답을 기다리는 중",
   "Scroll to the end first": "먼저 끝까지 스크롤하세요",
   "Starting voice…": "음성 인식 시작 중…",
@@ -879,6 +887,12 @@ const simplifiedChinese = {
   "Open it from the tray": "从托盘打开",
   "Other apps already use the usual shortcuts. You can choose your own keys in Settings.":
     "常用的快捷键已被其他应用占用。你可以在设置中自选按键。",
+  "Tap Space twice, quickly.": "快速按两次空格键。",
+  "Tap twice again to stop Potato, or press Delete.":
+    "再按两次空格键或按 Delete 即可停止 Potato。",
+  "Double-tap Space": "按两次空格键",
+  "Double-tap Space whenever you need it. It’s also in your tray and taskbar.":
+    "需要时按两次空格键即可。它也在托盘和任务栏中。",
   "Call it from anywhere": "随时随地唤出",
   "Press {keys} together.": "同时按下 {keys}。",
   "Try it for real": "实际试一试",
@@ -1099,7 +1113,7 @@ const simplifiedChinese = {
   "Finish setup": "完成设置",
   "Turn on microphone": "打开麦克风",
   "Turn on access": "打开权限",
-  "Stopped. Press Esc again to hide.": "已停止。再按一次 Esc 可隐藏。",
+  "Stopped. Press {key} again to hide.": "已停止。再按一次 {key} 可隐藏。",
   "Opening {name}": "正在打开 {name}",
   "Switching to {name}": "正在切换到 {name}",
   "Next: {text}": "下一步：{text}",
@@ -1221,6 +1235,7 @@ const simplifiedChinese = {
   "Pause when I move the mouse": "移动鼠标时暂停",
   Easily: "灵敏",
   Less: "迟缓",
+  "Cursor size": "光标大小",
   "Slower mouse": "放慢鼠标",
   "So you can follow along": "方便你看清操作",
   "Share button names": "共享按钮名称",
@@ -1332,7 +1347,7 @@ const simplifiedChinese = {
   "Click Allow to continue. Voice can’t approve this.":
     "点按“允许”以继续。此操作无法用语音批准。",
   "Say “Allow” or “{no}”": "说“允许”或“{no}”",
-  "{keys} allows. Esc cancels.": "按 {keys} 允许，按 Esc 取消。",
+  "{keys} allows. {stop} cancels.": "按 {keys} 允许，按 {stop} 取消。",
   "Waiting for you": "等待你的回应",
   "Scroll to the end first": "请先滚动到末尾",
   "Starting voice…": "正在启动语音识别…",
@@ -1651,6 +1666,12 @@ const traditionalChinese = {
   "Open it from the tray": "從系統匣開啟",
   "Other apps already use the usual shortcuts. You can choose your own keys in Settings.":
     "常用的快速鍵已被其他應用程式佔用。你可以在設定中自選按鍵。",
+  "Tap Space twice, quickly.": "快速按兩次空白鍵。",
+  "Tap twice again to stop Potato, or press Delete.":
+    "再按兩次空白鍵或按 Delete 即可停止 Potato。",
+  "Double-tap Space": "按兩次空白鍵",
+  "Double-tap Space whenever you need it. It’s also in your tray and taskbar.":
+    "需要時按兩次空白鍵即可。它也在系統匣和工作列中。",
   "Call it from anywhere": "隨時隨地叫出",
   "Press {keys} together.": "同時按下 {keys}。",
   "Try it for real": "實際試一試",
@@ -1871,7 +1892,7 @@ const traditionalChinese = {
   "Finish setup": "完成設定",
   "Turn on microphone": "開啟麥克風",
   "Turn on access": "開啟權限",
-  "Stopped. Press Esc again to hide.": "已停止。再按一次 Esc 可隱藏。",
+  "Stopped. Press {key} again to hide.": "已停止。再按一次 {key} 可隱藏。",
   "Opening {name}": "正在開啟 {name}",
   "Switching to {name}": "正在切換到 {name}",
   "Next: {text}": "下一步：{text}",
@@ -1993,6 +2014,7 @@ const traditionalChinese = {
   "Pause when I move the mouse": "移動滑鼠時暫停",
   Easily: "靈敏",
   Less: "遲緩",
+  "Cursor size": "游標大小",
   "Slower mouse": "放慢滑鼠",
   "So you can follow along": "方便你看清操作",
   "Share button names": "分享按鈕名稱",
@@ -2105,7 +2127,7 @@ const traditionalChinese = {
   "Click Allow to continue. Voice can’t approve this.":
     "按一下「允許」以繼續。這項操作無法用語音核准。",
   "Say “Allow” or “{no}”": "說「允許」或「{no}」",
-  "{keys} allows. Esc cancels.": "按 {keys} 允許，按 Esc 取消。",
+  "{keys} allows. {stop} cancels.": "按 {keys} 允許，按 {stop} 取消。",
   "Waiting for you": "正在等你回應",
   "Scroll to the end first": "請先捲動到最後",
   "Starting voice…": "正在啟動語音辨識…",

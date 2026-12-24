@@ -92,6 +92,10 @@ class Wave {
     this.frame = null;
     this.level = this.target = 0;
   }
+  // One calm picture, for an island at rest.
+  calm() {
+    drawWave(this.canvas, 0, 0);
+  }
 }
 // Speech sits between about -50 and -15 dB. Map that range to the bars.
 function loudness(bytes) {

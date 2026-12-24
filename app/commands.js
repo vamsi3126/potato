@@ -468,6 +468,7 @@ const actions = [
   "copy_region",
   "record",
   "wait",
+  "recall",
 ];
 const { effects } = require("./controls/cost");
 const number = { type: "number", minimum: 0, maximum: 1000 };
@@ -496,7 +497,7 @@ const tool = {
             text: {
               type: "string",
               description:
-                "For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. Open also takes a website by name, such as youtube, gmail, whatsapp, instagram, netflix, amazon, github and other well-known ones. Never type their address or click through a browser to get there. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (" +
+                "For recall give the topic of the earlier chat in a few words. For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. Open also takes a website by name, such as youtube, gmail, whatsapp, instagram, netflix, amazon, github and other well-known ones. Never type their address or click through a browser to get there. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (" +
                 Object.keys(windows.apps).join(", ") +
                 "). For save_screenshot omit text or use desktop, documents, downloads, pictures or choose. For select_file give a basename or omit it for a picker. For gmail_compose provide one email address. Omit text for attach_file. Otherwise literal typing, label, shortcut or app name: " +
                 appNames.join(", "),
@@ -559,6 +560,10 @@ function validate(steps) {
       (typeof s.text !== "string" || !s.text || s.text.length > 5000)
     )
       throw Error("Invalid text");
+    if (a === "recall") {
+      if (steps.length > 1) throw Error("Use recall alone");
+      s.text = String(s.text ?? "").slice(0, 200);
+    }
     // An optional hint for local targeting. Drop anything unusable instead
     // of failing the whole call.
     if (s.target !== undefined) {

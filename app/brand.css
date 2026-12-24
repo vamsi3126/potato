@@ -171,18 +171,6 @@ header img,
 .card {
   background: var(--color-well);
 }
-.way.big,
-.way.big > svg,
-.way.big small {
-  color: var(--color-on-light);
-}
-.way.big {
-  background: var(--color-primary);
-}
-.way em {
-  background: var(--color-on-light);
-  color: var(--color-primary);
-}
 .sum > * {
   background: var(--color-well);
   box-shadow: inset 0 0 0 1px var(--color-line);
@@ -214,7 +202,8 @@ header img,
   min-height: 48px;
   border: 5px solid transparent;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-line)) padding-box;
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-line))
+    padding-box;
 }
 ::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:active {
@@ -252,11 +241,7 @@ header img,
 }
 .hue {
   appearance: none;
-  background: linear-gradient(
-    to right in hsl longer hue,
-    red,
-    red
-  );
+  background: linear-gradient(to right in hsl longer hue, red, red);
   border-radius: var(--radius-pill);
   cursor: pointer;
   display: block;

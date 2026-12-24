@@ -1959,3 +1959,54 @@ test("a correction, interruption or new request cancels a settling browser comma
     assert.deepEqual([...tasks, ...actions, ...chimes], []);
   }
 });
+const { Studio } = require("../app/studio");
+for (const question of [
+  "Earlier we discussed sorting in Java, which method was it?",
+  "What did we discuss about Java?",
+])
+  test(
+    "live voice looks up an earlier chat and answers aloud: " + question,
+    async (t) => {
+      const played = [];
+      const { bot, actions, answers, errors } = setup(t, "gemini", {
+        playAudio: (chunk) => played.push(chunk),
+        desktopRequest: (text) => new Studio("win32").parse(text),
+        performDesktop: () => assert.fail("answered without the AI"),
+        act: async (steps) => {
+          actions.push(steps);
+          return 'Previous conversation [["Sort in Java?","Collections.sort"]]';
+        },
+      });
+      const ws = await start(bot);
+      bot.streaming = true;
+      await bot.screen.update(true);
+      ws.message({ serverContent: { inputTranscription: { text: question } } });
+      const steps = [{ action: "recall", text: "java", effect: "none" }];
+      ws.message({
+        toolCall: {
+          functionCalls: [{ id: "r1", name: "desktop", args: { steps } }],
+        },
+      });
+      ws.message({ serverContent: { turnComplete: true } });
+      for (let i = 0; i < 20; i++) await flush();
+      assert.deepEqual(errors, []);
+      assert.equal(actions[0]?.[0].action, "recall");
+      assert.ok(
+        ws.sent.some((m) => JSON.stringify(m).includes("Collections.sort")),
+        "the AI hears what was found",
+      );
+      const data = Buffer.alloc(640, 20).toString("base64");
+      ws.message({
+        serverContent: {
+          modelTurn: {
+            parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data } }],
+          },
+          outputTranscription: { text: "Collections.sort" },
+          turnComplete: true,
+        },
+      });
+      for (let i = 0; i < 5; i++) await flush();
+      assert.equal(played.length, 1);
+      assert.deepEqual(answers, ["Collections.sort"]);
+    },
+  );

@@ -1,5 +1,5 @@
 // Distances use the logical screen coordinates reported by the desktop.
-// Off never pauses for the mouse. Stop and Esc always work.
+// Off never pauses for the mouse. Stop and its key always work.
 const limits = { sensitive: 5, standard: 10, controller: 16, off: Infinity };
 function pointerMode(value, platform = process.platform) {
   if (typeof value === "string" && Object.hasOwn(limits, value)) return value;

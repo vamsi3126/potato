@@ -93,6 +93,9 @@ function loadBar(options = {}) {
         const samples = new Float32Array(n);
         return { duration: n / rate, rate, getChannelData: () => samples };
       }
+      createAnalyser() {
+        return { connect() {}, disconnect() {} };
+      }
       createBufferSource() {
         const source = {
           connect() {},
@@ -125,7 +128,14 @@ function loadBar(options = {}) {
       stop() {}
       set() {}
     },
+    LivingPotato: class {
+      speak() {}
+      watch() {}
+      viseme() {}
+    },
     loudness: () => 0,
+    shape: () => [0, 0],
+    requestAnimationFrame: () => 0,
     draw: (name) => element(name),
     h,
     btn: (kind, label, onclick) => h("button." + kind, { onclick }, label),

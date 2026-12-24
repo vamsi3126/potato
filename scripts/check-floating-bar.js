@@ -63,8 +63,8 @@ module.exports = async (dashboard, bar, toggle) => {
   toggle();
   await visible(true);
   assert.ok(
-    await prompt("input.hidden && document.getElementById('go').hidden"),
-    "The island rests without a text box or a microphone",
+    await prompt("input.hidden && !document.getElementById('go').hidden"),
+    "The island rests without a text box, with its microphone",
   );
   await prompt("document.getElementById('typing').click()");
   await wait(320);

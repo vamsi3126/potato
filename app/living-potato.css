@@ -1,0 +1,14 @@
+/* The living potato, on the island and in setup. */
+.potato,
+.potato svg {
+  display: block;
+  height: 42px;
+  width: 42px;
+}
+.potato .look {
+  transition: transform 160ms var(--ease-out);
+}
+.potato .blink {
+  transform-box: fill-box;
+  transform-origin: center;
+}

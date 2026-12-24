@@ -44,7 +44,7 @@ Build an installer into `dist/` with `npm run dist`.
 | Text model | Asks "What should I do?" and takes one spoken request |
 | Live voice model (such as Gemini Live) | Starts a conversation. Ask for anything on screen |
 
-The wake word is recognized on this PC by Windows speech (English US). Potato listens for its name again after every task. **Esc** or "stop" ends a task.
+The wake word is recognized on this PC by Windows speech (English US). Potato listens for its name again after every task. **Delete** or "stop" ends a task.
 
 ## Safety
 

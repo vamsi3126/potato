@@ -36,9 +36,9 @@ sky.on("mark", (s) => {
   if (s.action === "pointer") {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const tip = add("pointer");
-    tip.innerHTML =
-      '<svg viewBox="0 0 26 30" width="26" height="30"><path d="M3 2L23 16 14 17 10 27Z" fill="#1f4d3a" stroke="white" stroke-linejoin="round" stroke-width="2"/></svg>';
-    place(tip, -3, -2, 26, 30);
+    // The middle of the dot is the exact point.
+    const wide = s.size || 14;
+    place(tip, -wide / 2, -wide / 2, wide, wide);
     // Keep each point's own time, so the slow start and finish survive.
     const total = s.path.at(-1).t || 1;
     tip.animate(
@@ -52,6 +52,7 @@ sky.on("mark", (s) => {
   }
   if (s.action === "pulse") {
     const ring = add("pulse");
+    ring.style.setProperty("--dot", (s.size || 14) + "px");
     place(ring, s.x - 22, s.y - 22, 44, 44);
     ring.animate(
       [

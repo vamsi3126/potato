@@ -12,15 +12,36 @@
     <style>
       .mark.pointer {
         animation: none;
-        position: absolute;
-        filter: drop-shadow(0 2px 3px #0005);
         pointer-events: none;
+      }
+      /* Potato's pointer: a dot in the theme's color. The white edge and the
+         shadow keep it clear on any page. */
+      .mark.pointer,
+      .mark.pulse::after {
+        background: var(--color-dot, var(--color-accent));
+        border: 2px solid white;
+        border-radius: 50%;
+        box-shadow: 0 1px 5px var(--color-shadow);
+        box-sizing: border-box;
+        height: var(--dot);
+        position: absolute;
+        width: var(--dot);
+      }
+      .mark.pulse::after {
+        content: "";
+        inset: 0;
+        margin: auto;
       }
       .mark.pulse {
         position: absolute;
         box-sizing: border-box;
-        border: 3px solid var(--color-accent);
-        background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+        animation: none;
+        border: 3px solid var(--color-dot, var(--color-accent));
+        background: color-mix(
+          in srgb,
+          var(--color-dot, var(--color-accent)) 18%,
+          transparent
+        );
         box-shadow: 0 0 0 2px white;
         border-radius: 50%;
       }

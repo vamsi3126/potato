@@ -74,37 +74,6 @@
   background: var(--color-fill-hover);
 }
 
-/* Altimeter */
-#rail {
-  height: 368px;
-  left: 20px;
-  pointer-events: none;
-  position: absolute;
-  top: 112px;
-  width: 20px;
-}
-#rail i {
-  background: var(--color-primary);
-  height: 1.5px;
-  left: 0;
-  opacity: 0.3;
-  position: absolute;
-  width: 7px;
-}
-#rail .tall {
-  opacity: 0.6;
-  width: 13px;
-}
-#rail .done {
-  opacity: 1;
-}
-#rail #needle {
-  height: 2.5px;
-  opacity: 1;
-  transition: top var(--motion-climb) var(--ease-out);
-  width: 20px;
-}
-
 /* Words arrive one after the other, heading first. */
 @keyframes arrive {
   from {
@@ -147,9 +116,9 @@ h1 {
 }
 .copy {
   bottom: 92px;
-  left: 72px;
+  left: 48px;
   position: absolute;
-  right: 40px;
+  right: 48px;
 }
 .copy.top {
   bottom: auto;
@@ -166,9 +135,9 @@ h1 {
   bottom: 24px;
   display: flex;
   gap: 22px;
-  left: 20px;
+  left: 48px;
   position: absolute;
-  right: 28px;
+  right: 48px;
 }
 .foot .gap {
   flex: 1;
@@ -203,10 +172,10 @@ h1 {
 .stage {
   display: grid;
   height: 332px;
-  left: 72px;
+  left: 48px;
   place-items: center;
   position: absolute;
-  right: 40px;
+  right: 48px;
   top: 50px;
 }
 
@@ -330,26 +299,40 @@ h1 {
   margin-top: 1px;
 }
 
-/* Four ways to connect an AI */
+/* Four ways to connect an AI: the usual one across the top, with the light
+   of the island around it, and three more below. */
+#hello {
+  left: 48px;
+  position: absolute;
+  top: 54px;
+}
+#hello .potato,
+#hello svg {
+  height: 84px;
+  width: 84px;
+}
+#hello + .copy {
+  left: 152px;
+}
 .ways {
   display: grid;
-  gap: 12px;
-  grid-template-columns: 1.12fr 1fr;
-  grid-template-rows: repeat(3, 1fr);
-  height: 322px;
-  left: 72px;
+  gap: 14px;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 116px 1fr;
+  height: 334px;
+  left: 48px;
   position: absolute;
-  right: 40px;
-  top: 172px;
+  right: 48px;
+  top: 178px;
 }
 .way {
-  align-items: center;
-  background: color-mix(in srgb, var(--color-surface-solid) 76%, transparent);
+  align-items: flex-start;
   border-radius: var(--radius-card);
   box-shadow: inset 0 0 0 1px var(--color-line);
   display: flex;
-  gap: 16px;
-  padding: 12px 18px;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
   text-align: left;
   transition:
     box-shadow var(--motion-quick),
@@ -357,20 +340,26 @@ h1 {
 }
 .way:hover {
   box-shadow:
-    inset 0 0 0 1.5px var(--color-ice),
-    0 26px 44px -18px var(--color-shadow);
+    inset 0 0 0 1.5px var(--color-primary),
+    0 22px 36px -20px var(--color-shadow);
   transform: translateY(-3px);
 }
-.way svg {
-  color: var(--color-ice);
+.way .pic {
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  border-radius: var(--radius-tile);
+  color: var(--color-primary);
+  display: grid;
   flex: none;
-  width: 26px;
+  height: 48px;
+  place-items: center;
+  width: 48px;
+}
+.way .pic svg {
+  width: 24px;
 }
 .way strong {
   display: block;
   font-size: var(--size-heading);
-  font-weight: 630;
-  letter-spacing: -0.015em;
   line-height: 1.25;
 }
 .way small {
@@ -378,47 +367,83 @@ h1 {
   display: block;
   font-size: var(--size-caption);
   line-height: 1.4;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .way.big {
-  align-items: flex-start;
-  background: linear-gradient(
-    165deg,
-    var(--color-sky),
-    var(--color-accent) 55%,
-    var(--color-indigo)
-  );
-  flex-direction: column;
-  grid-row: 1 / 4;
-  padding: 26px;
+  align-items: center;
+  flex-direction: row;
+  grid-column: 1 / -1;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 0 24px;
+  position: relative;
 }
-.way.big > svg {
-  color: var(--color-text);
-  margin-bottom: auto;
-  width: 34px;
+.way.big::before {
+  animation: around 7s linear infinite;
+  aspect-ratio: 1;
+  background: conic-gradient(
+    var(--color-line) 6%,
+    var(--color-primary) 24%,
+    var(--color-line) 34% 56%,
+    var(--color-primary) 74%,
+    var(--color-line) 84%
+  );
+  content: "";
+  left: 50%;
+  margin: -52% 0 0 -52%;
+  position: absolute;
+  top: 50%;
+  width: 104%;
+  z-index: -1;
+}
+.way.big::after {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--color-primary) 22%, var(--color-well)),
+    var(--color-well) 70%
+  );
+  border-radius: inherit;
+  content: "";
+  inset: 2px;
+  position: absolute;
+  z-index: -1;
+}
+.way.big .pic {
+  background: var(--color-primary);
+  color: var(--color-on-light);
+  height: 60px;
+  width: 60px;
+}
+.way.big .pic svg {
+  width: 30px;
+}
+.way.big > span:not(.pic) {
+  flex: 1;
 }
 .way.big strong {
   font-size: var(--size-title);
-  letter-spacing: -0.022em;
-}
-.way.big small {
-  color: var(--color-text);
-  font-size: var(--size-body);
-  margin-top: 4px;
 }
 .way em {
-  background: var(--color-fill-hover);
+  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
   border-radius: var(--radius-card);
+  color: var(--color-primary);
+  flex: none;
   font-size: var(--size-caption);
   font-style: normal;
   font-weight: 620;
-  padding: 5px 11px;
-  position: absolute;
-  right: 20px;
-  top: 24px;
+  max-width: 190px;
+  padding: 6px 13px;
+  text-align: center;
 }
-.way.big {
-  position: relative;
+@keyframes around {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .way.big::before {
+    animation: none;
+  }
 }
 
 /* Cards */
@@ -426,12 +451,12 @@ h1 {
   background: color-mix(in srgb, var(--color-surface-solid) 80%, transparent);
   border-radius: var(--radius-sheet);
   box-shadow: inset 0 0 0 1px var(--color-line);
-  left: 72px;
+  left: 48px;
   max-height: 336px;
   overflow: auto;
   padding: 10px 24px;
   position: absolute;
-  right: 40px;
+  right: 48px;
   top: 176px;
 }
 .card .ln {
@@ -483,9 +508,9 @@ h1 {
   display: flex;
   gap: 18px;
   height: 220px;
-  left: 72px;
+  left: 48px;
   position: absolute;
-  right: 40px;
+  right: 48px;
   top: 96px;
 }
 .kc {
@@ -539,7 +564,7 @@ h1 {
   animation: rise var(--motion-climb) var(--ease-out) both;
   border-radius: 25%;
   height: 104px;
-  left: 68px;
+  left: 44px;
   position: absolute;
   top: 74px;
   width: 104px;
@@ -548,9 +573,9 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  left: 72px;
+  left: 48px;
   position: absolute;
-  right: 40px;
+  right: 48px;
   top: 196px;
 }
 .sum > * {

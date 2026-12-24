@@ -356,11 +356,17 @@ function start(adapter) {
       {
         env: { SystemRoot, APPDATA, LOCALAPPDATA, USERPROFILE, TEMP, PATH },
         windowsHide: true,
-        stdio: ["pipe", "ignore", "ignore"],
+        stdio: ["pipe", "pipe", "ignore"],
       },
     ));
+    // The last line of a chunk is the sound being spoken now.
+    p.stdout.on("data", (data) => {
+      const id = data.toString().trim().split(/\s+/).at(-1);
+      if (speaker === p && /^\d+$/.test(id)) adapter.mouth?.(+id);
+    });
     p.on("error", () => notify("error", "Speech unavailable"));
     p.on("exit", (code) => {
+      if (!speaker || speaker === p) adapter.mouth?.(null);
       if (speaker === p) {
         speaker = null;
         if (code) notify("error", "Windows speech could not play");
@@ -368,6 +374,7 @@ function start(adapter) {
     });
     p.stdin.on("error", () => {});
     p.stdin.end(String(text).slice(0, 450));
+    adapter.stopKey?.();
   }
   const pulse = new BrowserWindow({
     width: 340,
@@ -451,6 +458,7 @@ function start(adapter) {
   // listen for Hey Potato again once everything is quiet.
   const watch = setInterval(() => {
     if (w.isDestroyed()) return;
+    adapter.stopKey?.();
     const now = adapter.state();
     // The island steps aside for a moment while Potato takes a picture.
     away = now.barVisible ? 0 : away + 1;
@@ -519,6 +527,7 @@ function start(adapter) {
       },
     ));
     adapter.dictating?.();
+    adapter.stopKey?.();
     notify("dictating", "Starting Windows speech • English US");
     const resumeToken = generation;
     async function end(text) {
@@ -569,6 +578,21 @@ function start(adapter) {
     p.on("exit", () => end());
     p.on("error", () => end());
     setTimeout(() => end(), 20000).unref();
+  }
+  // Take one spoken request, as after "Hey Potato".
+  async function listen() {
+    if (pending || openingPage || lab || dictation || adapter.state().active)
+      return;
+    const token = ++generation;
+    if (speaker) speaker.kill();
+    speaker = null;
+    disableWake();
+    pending = true;
+    adapter.stopKey?.();
+    // Windows needs a moment to let go of the microphone.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    pending = false;
+    if (token === generation && !w.isDestroyed()) dictate("", true);
   }
   function show() {
     if (!w.isDestroyed()) {
@@ -676,6 +700,8 @@ function start(adapter) {
     )
       return;
     if (op === "state") return state();
+    if (op === "chats") return adapter.chats();
+    if (op === "clearChats") return adapter.clearChats();
     if (windows && w.isFocused() && ["micPrivacy", "micSound"].includes(op)) {
       await shell.openExternal(
         op === "micPrivacy"
@@ -886,6 +912,8 @@ function start(adapter) {
     web,
     window: w,
     occupied,
+    halt,
+    listen,
     acknowledge: () => chime("complete"),
   };
 }
