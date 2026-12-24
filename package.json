@@ -79,7 +79,8 @@
       ],
       "asarUnpack": [
         "app/*.ps1",
-        "app/wake.json"
+        "app/wake.json",
+        "assets/voice/**"
       ]
     },
     "icon": "assets/icon.png",
@@ -115,6 +116,7 @@
     "@tesseract.js-data/eng": "1.0.0",
     "electron-updater": "6.8.11",
     "koffi": "^3.5.0",
+    "sherpa-onnx-node": "2.0.4",
     "tesseract-wasm": "0.11.0",
     "ws": "^8.23.2"
   },

@@ -34,7 +34,9 @@ Build an installer into `dist/` with `npm run dist`.
 
 1. Click **Enable "Hey Potato"** on Home and allow the microphone. It stays on after a restart until you turn it off.
 2. Open **Connections > Add API key** to connect an AI. Without one, only the built-in commands work.
-3. In **Settings**, turn on start at login if you want Potato ready when Windows starts (installed app only).
+3. Potato then asks you to read five short lines. After that it answers only your voice. Skip it, repeat it or turn it off under **Voice > Only my voice**.
+4. Choose how Potato sounds under **Settings > Voices**: a young lady, a boy, a cat or a senior man with an Indian accent. Gemini Live sounds best. Other AIs use the closest Windows voice.
+5. In **Settings**, turn on start at login if you want Potato ready when Windows starts (installed app only).
 
 ## How "Hey Potato" behaves
 
@@ -46,11 +48,28 @@ Build an installer into `dist/` with `npm run dist`.
 
 The wake word is recognized on this PC by Windows speech (English US). Potato listens for its name again after every task. **Delete** or "stop" ends a task.
 
+## Code and GitHub
+
+With an AI connected, Potato works on your screen in VS Code and in GitHub in Chrome. Try "Open GitHub in Chrome and fix the typo in my README" or "Open VS Code and write a Python program that prints prime numbers".
+
+- Sign in to GitHub yourself, once. Potato never types a password or code.
+- By default it asks before it commits, pushes, opens a pull request, deletes or runs code.
+- It doesn't type terminal commands. It gives you the command instead.
+
+## Email and other accounts
+
+Open Gmail, Google Calendar, Google Drive, Outlook, GitHub, WhatsApp or LinkedIn under **Connections > Your accounts** and sign in once in Chrome. Then try "Check my email and tell me what is important" or "Add a dentist visit to my calendar on Friday at 4".
+
+- Potato works on your screen with the account you signed in to. It holds no password or token.
+- By default it asks before it sends, shares, invites or deletes.
+- Your AI provider sees what is on the screen while it works, including open emails.
+
 ## Safety
 
 - Potato asks before it pays, sends, deletes or runs something. Change this under **Connections > Permissions**.
 - While an AI task runs, screenshots and your request go to the AI provider you chose. Voice goes there too with a live model. Close private windows first.
 - API keys are encrypted with Windows secure storage.
+- With **Only my voice** on, other voices are dropped on this PC before anything reaches the AI. It isn't a lock: a recording of you or a very similar voice could still get through. Very short words are the most likely to be ignored by mistake.
 - There is no analytics and no update server.
 
 ## Tests
