@@ -1,7 +1,7 @@
 {
   "name": "potato",
   "productName": "Potato",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Potato: say “Hey Potato” to control your laptop by voice",
   "author": "Potato",
@@ -86,8 +86,7 @@
     "afterPack": "./scripts/verify-package.js",
     "artifactName": "Potato-${version}-${os}-${arch}.${ext}",
     "extraResources": [
-      "LICENSE",
-      "THIRD_PARTY_NOTICES.txt"
+      "LICENSE"
     ],
     "compression": "normal",
     "toolsets": {
