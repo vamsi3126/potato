@@ -6,7 +6,7 @@ Say **"Hey Potato"** and control your Windows laptop by voice, in English, Hindi
 
 ## Download for Windows
 
-**[Download Potato-1.1.0-win-x64-Setup.exe](https://github.com/vamsi3126/potato/releases/latest/download/Potato-1.1.0-win-x64-Setup.exe)** (64-bit Windows)
+**[Download Potato-1.2.0-win-x64-Setup.exe](https://github.com/vamsi3126/potato/releases/latest/download/Potato-1.2.0-win-x64-Setup.exe)** (64-bit Windows)
 
 Open the file to install it. The installer isn't code-signed, so Windows may show "Windows protected your PC". The [release page](https://github.com/vamsi3126/potato/releases/latest) lists its SHA-256 checksum so you can check your download.
 
@@ -70,7 +70,7 @@ Open Gmail, Google Calendar, Google Drive, Outlook, GitHub, WhatsApp or LinkedIn
 - While an AI task runs, screenshots and your request go to the AI provider you chose. Voice goes there too with a live model. Close private windows first.
 - API keys are encrypted with Windows secure storage.
 - With **Only my voice** on, other voices are dropped on this PC before anything reaches the AI. It isn't a lock: a recording of you or a very similar voice could still get through. Very short words are the most likely to be ignored by mistake.
-- There is no analytics and no update server.
+- There are no analytics. The installed app checks GitHub for new versions once a day and asks before it installs one.
 
 ## Tests
 

@@ -1,7 +1,11 @@
 {
   "name": "potato",
   "productName": "Potato",
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vamsi3126/potato.git"
+  },
   "private": true,
   "description": "Potato: say “Hey Potato” to control your laptop by voice",
   "author": "Potato",

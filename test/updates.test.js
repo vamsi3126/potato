@@ -406,6 +406,7 @@ test("disabled daily checks make no request and manual checks recover from offli
 
 test("without a repository nothing contacts an update server", async () => {
   const client = new Updates({
+    repo: null,
     app: { getVersion: () => "1.0.0", isPackaged: true },
     request: () => assert.fail("contacted a server"),
   });
@@ -413,4 +414,15 @@ test("without a repository nothing contacts an update server", async () => {
   assert.equal(await client.latest(), undefined);
   client.schedule(true);
   assert.equal(client.enabled, false);
+});
+
+test("the app checks its own GitHub releases", () => {
+  const client = new Updates({
+    app: { getVersion: () => "1.0.0", isPackaged: true },
+  });
+  assert.equal(client.available, true);
+  assert.equal(
+    client.catalog,
+    "https://api.github.com/repos/vamsi3126/potato/releases?per_page=30",
+  );
 });
