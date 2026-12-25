@@ -14,14 +14,16 @@ function closeVision() {
   pool?.close();
   pool = null;
 }
-async function locate(image, label, signal) {
-  pool ??= new LabelPool({
+function textPool() {
+  return (pool ??= new LabelPool({
     timeout: 4400,
     idleMs: 30000,
     raw: true,
     decode: (img) => ({ ...img.getSize(), data: img.toBitmap() }),
-  });
-  const result = await pool.read(image, signal);
+  }));
+}
+async function locate(image, label, signal) {
+  const result = await textPool().read(image, signal);
   signal.throwIfAborted();
   return result && matchLabel(result.words, label, result.width, result.height);
 }
@@ -63,6 +65,91 @@ async function zoomTarget(frame, label, signal) {
     x: Math.round((px * 1000) / width),
     y: Math.round((py * 1000) / height),
   };
+}
+// Find a button's words close to the point where the model saw it, in full
+// resolution. Long lines are skipped: those are sentences, not buttons.
+const plain = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/([a-z]{3})s(?= |$)/g, "$1");
+function nearWords(words, target, at) {
+  if (/[^\x00-\x7f]/.test(target)) return null;
+  const wanted = plain(target).replace(
+    /(?: (?:button|tab|link|card|option|icon|menu|tile))+$/,
+    "",
+  );
+  if (wanted.length < 3) return null;
+  const count = wanted.split(" ").length;
+  const found = [];
+  let line = [];
+  const lines = [];
+  for (const word of words) {
+    const text = plain(word.text);
+    const last = line.at(-1)?.rect;
+    // The reader joins the titles of cards side by side into one line.
+    if (last && word.rect.left - last.right > 1.2 * (last.bottom - last.top)) {
+      lines.push(line);
+      line = [];
+    }
+    if (text) line.push({ ...word, text });
+    if (!(word.flags & 2)) continue;
+    lines.push(line);
+    line = [];
+  }
+  lines.push(line);
+  for (const line of lines)
+    if (line.length <= count + 2)
+      for (let i = 0; i + count <= line.length; i++) {
+        const run = line.slice(i, i + count);
+        if (
+          run.map((w) => w.text).join(" ") !== wanted ||
+          run.some((w) => w.confidence < 0.6)
+        )
+          continue;
+        const x = (run[0].rect.left + run.at(-1).rect.right) / 2;
+        const y =
+          (Math.min(...run.map((w) => w.rect.top)) +
+            Math.max(...run.map((w) => w.rect.bottom))) /
+          2;
+        found.push({ x, y, far: Math.hypot(x - at.x, y - at.y) });
+      }
+  found.sort((a, b) => a.far - b.far);
+  const [first, second] = found;
+  return first && !(second && second.far < first.far * 1.5 + 20) ? first : null;
+}
+async function readNear(step, signal, crop) {
+  if (/[^\x00-\x7f]/.test(step.target)) return null;
+  const w = 300,
+    h = 280;
+  const x = Math.max(0, Math.min(1000 - w, step.x - w / 2)),
+    y = Math.max(0, Math.min(1000 - h, step.y - h / 2));
+  let image = require("electron").nativeImage.createFromDataURL(
+    await crop({ x, y, w, h }),
+  );
+  signal.throwIfAborted();
+  const size = image.getSize();
+  if (size.width < 32 || size.height < 32) return null;
+  const scale = Math.min(2, Math.sqrt(3500000 / (size.width * size.height)));
+  image = image.resize({
+    width: Math.floor(size.width * scale),
+    quality: "best",
+  });
+  const result = await textPool().read(image, signal);
+  signal.throwIfAborted();
+  const spot =
+    result &&
+    nearWords(result.words, step.target, {
+      x: ((step.x - x) * result.width) / w,
+      y: ((step.y - y) * result.height) / h,
+    });
+  return (
+    spot && {
+      x: Math.round((x + (spot.x * w) / result.width) * 100) / 100,
+      y: Math.round((y + (spot.y * h) / result.height) * 100) / 100,
+    }
+  );
 }
 function ordered(items, role) {
   const rows = [];
@@ -256,4 +343,12 @@ function videoTitle(value) {
     .trim();
   if (name !== title && title.length >= 3) return title;
 }
-module.exports = { identify, closeVision, ordered, zoomTarget, videoTitle };
+module.exports = {
+  identify,
+  closeVision,
+  ordered,
+  zoomTarget,
+  videoTitle,
+  nearWords,
+  readNear,
+};

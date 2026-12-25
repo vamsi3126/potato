@@ -6,7 +6,7 @@ Say **"Hey Potato"** and control your Windows laptop by voice, in English, Hindi
 
 ## Download for Windows
 
-**[Download Potato-1.3.0-win-x64-Setup.exe](https://github.com/vamsi3126/potato/releases/latest/download/Potato-1.3.0-win-x64-Setup.exe)** (64-bit Windows)
+**[Download Potato-1.3.1-win-x64-Setup.exe](https://github.com/vamsi3126/potato/releases/latest/download/Potato-1.3.1-win-x64-Setup.exe)** (64-bit Windows)
 
 Open the file to install it. The installer isn't code-signed, so Windows may show "Windows protected your PC". The [release page](https://github.com/vamsi3126/potato/releases/latest) lists its SHA-256 checksum so you can check your download.
 

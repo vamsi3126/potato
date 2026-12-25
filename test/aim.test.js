@@ -221,3 +221,137 @@ test("a failed accessibility check falls back to the picture at the click", asyn
     (e) => e.changed === true,
   );
 });
+
+// Google Vids: the toolbar was all Potato could read in time, and the cards
+// stand in a popup drawn by the page.
+const card = control(
+  7,
+  "button",
+  "Edit videos New Transform your videos with Omni",
+  684,
+  417,
+  176,
+  216,
+);
+const tool = control(8, "button", "Tool 112", 740, 500, 60, 60);
+function cards({ near = () => null, readText } = {}) {
+  const calls = [];
+  const guard = new Guard({
+    bounds: () => bounds,
+    access: new Access(
+      {
+        snapshot: () => ({ window: "w", controls: header }),
+        near: (options) => {
+          calls.push(options);
+          return near(options);
+        },
+        matches: () => true,
+      },
+      200,
+    ),
+    read: async () => "frame",
+    readText,
+    patchMatches: () => false,
+    reviewMode: () => "never",
+    activeWindow: () => "w",
+    delay: async () => {},
+  });
+  return { guard, calls };
+}
+test("a card in a popup is found around the model's point", async () => {
+  const { guard, calls } = cards({
+    near: () => ({ window: "w", controls: [tool, card] }),
+  });
+  await guard.observe("frame");
+  for (const target of ["Edit videos", "Edit video", "Edit videos button"]) {
+    const step = await guard.aim(at(870, 640, target));
+    assert.deepEqual(pixels(step), { x: 772, y: 525 }, target);
+    // The button behind the popup doesn't make the place ambiguous.
+    const before = await guard.before(step, async () => {}, {
+      usePointer: true,
+    });
+    assert.equal(before.target.control.id, card.id);
+  }
+  assert.deepEqual(calls[0].point, { x: 870, y: 640 });
+  assert.equal(calls[0].reach, 384);
+});
+test("a named control nearby needs no second look", async () => {
+  const { guard, calls } = cards();
+  await guard.observe("frame");
+  await guard.aim(at(1340, 175, "Search"));
+  assert.equal(calls.length, 0);
+});
+test("words read in the picture place a click only where nothing has a name", async () => {
+  const spot = { x: 400, y: 450 };
+  const { guard } = cards({ readText: async () => spot });
+  await guard.observe("frame");
+  const step = await guard.aim(at(780, 600, "Edit videos"));
+  // An unnamed match under the point is kept as it was.
+  assert.deepEqual(pixels(step), { x: 780, y: 600 });
+  const free = await guard.aim(at(800, 520, "Edit videos"));
+  assert.deepEqual([free.x, free.y], [400, 450]);
+  // A moving thumbnail beside words that were just read is no change.
+  await guard.before(free, async () => {}, { usePointer: true });
+  await assert.rejects(
+    guard.before(at(1000, 900, "Other"), async () => {}, { usePointer: true }),
+    /target changed/,
+  );
+});
+test("a failing text reader leaves the model's own point", async () => {
+  const { guard } = cards({
+    readText: async () => {
+      throw Error("no picture");
+    },
+  });
+  await guard.observe("frame");
+  const step = at(800, 520, "Edit videos");
+  assert.deepEqual(await guard.aim(step), step);
+});
+test("the whole name wins over a menu that is only a part of it", () => {
+  const list = controlMap(
+    {
+      window: "w",
+      controls: [
+        control(1, "menuitem", "Edit", 700, 380, 40, 30),
+        { ...card, id: "2".repeat(64) },
+      ],
+    },
+    bounds,
+  );
+  assert.match(
+    aim(list, at(720, 412, "Edit videos"), bounds).item.name,
+    /^Edit videos/,
+  );
+});
+test("card titles side by side are read one by one", () => {
+  const { nearWords } = require("../app/visual-target");
+  const word = (text, left, top, end = false, confidence = 0.96) => ({
+    text,
+    confidence,
+    flags: end ? 2 : 0,
+    rect: { left, right: left + text.length * 8, top, bottom: top + 16 },
+  });
+  const row = [
+    word("Create", 0, 0),
+    word("videos", 54, 0),
+    word("Edit", 200, 0),
+    word("videos", 238, 0),
+    word("New", 292, 0),
+    word("Personal", 400, 0),
+    word("avatar", 470, 0, true),
+  ];
+  const point = nearWords(row, "Edit video", { x: 250, y: 40 });
+  assert.equal(point.x, 243);
+  assert.ok(nearWords(row, "Personal avatar card", { x: 430, y: 0 }));
+  // A sentence is no button, and two equal labels are not guessed between.
+  const line = "you can edit videos here now".split(" ");
+  let x = 0;
+  const sentence = line.map((t, i) => {
+    const w = word(t, x, 0, i === line.length - 1);
+    x += t.length * 8 + 6;
+    return w;
+  });
+  assert.equal(nearWords(sentence, "Edit videos", { x: 0, y: 0 }), null);
+  const twice = [word("Share", 0, 0, true), word("Share", 90, 0, true)];
+  assert.equal(nearWords(twice, "Share", { x: 65, y: 8 }), null);
+});

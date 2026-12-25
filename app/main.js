@@ -193,7 +193,7 @@ const {
   resumable,
   unresolved,
 } = require("./task-plan");
-const { identify, closeVision } = require("./visual-target");
+const { identify, closeVision, readNear } = require("./visual-target");
 const { glide, track, pageWheel, clickReload } = require("./pointer-tracking");
 const { ContextMemory } = require("./context-memory");
 const memory = new ContextMemory();
@@ -967,6 +967,8 @@ const guard = new Guard({
   },
   showLabel: mark,
   read: () => media("frame"),
+  readText: (step, signal) =>
+    readNear(step, signal, (area) => media("crop", area)),
   activeWindow: () => driver.active?.(),
   front: frontApp,
   approve: async (proposal) => {

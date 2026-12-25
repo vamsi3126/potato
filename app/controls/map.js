@@ -190,6 +190,8 @@ function described(name, target) {
   }
   return false;
 }
+// "Edit video" is what people say for the button "Edit videos".
+const singular = (text) => text.replace(/(\p{L}{2}[^s\P{L}])s(?= |$)/gu, "$1");
 function nameScore(name, target) {
   const a = words(name),
     b = words(target);
@@ -197,6 +199,12 @@ function nameScore(name, target) {
   // "Send (Ctrl-Enter)" is Send, and "More send options" is not.
   if (a === b || words(labelText(name)) === words(labelText(target))) return 3;
   if (within(a, b) || within(b, a)) return 2;
+  // "Edit videos button" is the card "Edit videos". One word such as "close"
+  // could be the start of too many other names.
+  const bare = b.replace(/ (?:button|card|tile|option|link|tab)$/u, "");
+  if (within(singular(a), singular(b))) return 2;
+  if (bare !== b && bare.includes(" ") && within(singular(a), singular(bare)))
+    return 2;
   return described(a, b) ? 1 : 0;
 }
 function aim(items, step, bounds) {
@@ -223,8 +231,11 @@ function aim(items, step, bounds) {
     let best = 0,
       found = [];
     for (const c of items) {
-      const score = nameScore(c.name, target);
+      let score = nameScore(c.name, target);
       if (!score || gap(c) > reach) continue;
+      // The card "Edit videos, transform your videos" holds the whole target.
+      // The menu "Edit" is only a part of it.
+      if (score === 2 && !within(words(target), words(c.name))) score = 2.5;
       if (score > best) ((best = score), (found = []));
       if (score === best) found.push(c);
     }

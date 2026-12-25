@@ -136,6 +136,7 @@ class Guard {
     approve,
     patchMatches,
     showLabel,
+    readText,
     delay = wait,
     reviewMode = () => "all",
     front = () => null,
@@ -148,6 +149,7 @@ class Guard {
       approve,
       patchMatches,
       showLabel,
+      readText,
       delay,
       reviewMode,
       front,
@@ -179,6 +181,7 @@ class Guard {
     this.unverified = false;
     this.unverifiedClick = false;
     this.moving = null;
+    this.textSeen = null;
     this.seats = null;
     this.slide = null;
     // Words typed for one request must never appear in a question about another.
@@ -351,7 +354,30 @@ class Guard {
       return step;
     }
     signal.throwIfAborted();
-    const found = aim(items, step, bounds);
+    this.textSeen = null;
+    let found = aim(items, step, bounds);
+    // A heavy page is only read in part. Look again around this point.
+    if (step.target && !found?.named) {
+      const close = await this.around(step, bounds);
+      signal.throwIfAborted();
+      if (observation.window && this.activeWindow() !== observation.window)
+        stale();
+      if (close.length) {
+        const known = new Set(close.map((c) => c.target.control.id));
+        items = [
+          ...close,
+          ...items.filter((c) => !known.has(c.target.control.id)),
+        ];
+        found = aim(items, step, bounds);
+        // Buttons behind a popup can still be listed. The click point belongs
+        // to the named one, and Windows confirms that again before the click.
+        if (found?.named)
+          items = items.filter(
+            (c) => c === found.item || !hit([c], found.x, found.y),
+          );
+        observation.map = Promise.resolve(items);
+      }
+    }
     if (this.reviewMode() === "never" && step.target && !found?.named) {
       const exact = items.filter(
         (item) => nameScore(item.name, step.target) === 3,
@@ -365,11 +391,37 @@ class Guard {
           : exact.some((item) => nearby(item, step))
       )
         throw new Changed("The named control is not at this position.");
-      return step;
+      return found ? step : this.aimText(step, items);
     }
-    if (!found) return step;
+    if (!found) return step.target ? this.aimText(step, items) : step;
     this.aimed = found.item.name;
     return { ...step, x: found.x, y: found.y };
+  }
+  async around(step, bounds) {
+    const snapshot = await this.access
+      .run("near", {
+        point: {
+          x: Math.round(bounds.x + (step.x * bounds.width) / 1000),
+          y: Math.round(bounds.y + (step.y * bounds.height) / 1000),
+        },
+        reach: Math.round(0.2 * Math.max(bounds.width, bounds.height)),
+      })
+      .catch(() => null);
+    return snapshot ? controlMap(snapshot, bounds) : [];
+  }
+  // Some pages draw buttons that Windows cannot name. Then find the words
+  // themselves in the picture around the point the model chose.
+  async aimText(step, items) {
+    const { signal, observation } = this;
+    const spot = await this.readText?.(step, signal).catch(() => null);
+    signal.throwIfAborted();
+    if (observation.window && this.activeWindow() !== observation.window)
+      stale();
+    // A control that does have a name, and another one, is not meant.
+    if (!spot || hit(items, spot.x, spot.y)) return step;
+    // Just read there, so a picture playing beside the words is no change.
+    this.textSeen = spot;
+    return { ...step, x: spot.x, y: spot.y };
   }
   // Only for an unsent click. A new position must be independently identified
   // in the same window. A matching screenshot patch alone is insufficient.
@@ -401,6 +453,15 @@ class Guard {
       if (!frame) return null;
       items = await this.map();
       signal.throwIfAborted();
+      const bounds = this.bounds();
+      if (bounds && items.length && !findLabel(items, { label })) {
+        const close = await this.around(step, bounds);
+        signal.throwIfAborted();
+        // Only the popup's own control, not one that is listed behind it.
+        const item = findLabel(close, { label });
+        if (item)
+          items = [item, ...items.filter((c) => !hit([c], item.x, item.y))];
+      }
       await check();
       if (items.length || (await this.looked)) break;
     }
@@ -741,6 +802,15 @@ class Guard {
   // and chose the same place in the same window, that place is what it means.
   looksSame(frame, now, step, target, reviewed) {
     if (this.patchMatches(frame, now, step)) return true;
+    if (
+      !reviewed &&
+      !target &&
+      this.reviewMode() === "never" &&
+      step.action.includes("click") &&
+      this.textSeen?.x === step.x &&
+      this.textSeen.y === step.y
+    )
+      return true;
     if (
       target ||
       reviewed ||

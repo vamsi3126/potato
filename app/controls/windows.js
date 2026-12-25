@@ -112,8 +112,11 @@ public sealed class ActiveWindow {
   bool Allowed(AutomationElement element) {
     var info = element.Cached;
     var type = info.ControlType;
-    return info.ProcessId > 0 && info.ProcessId != self && info.IsEnabled && !info.IsPassword && !info.IsOffscreen &&
-      type != ControlType.Spinner && type != ControlType.Window;
+    if (info.ProcessId <= 0 || info.ProcessId == self || !info.IsEnabled || info.IsPassword || info.IsOffscreen ||
+        type == ControlType.Spinner) return false;
+    // A popup drawn by a web page is called a window too, but has no window of
+    // its own. Its buttons are the ones that matter while it is open.
+    return type != ControlType.Window || element.Current.NativeWindowHandle == 0;
   }
 
   // Text fields (a search box, an address bar) are listed by name only. Never
@@ -146,6 +149,19 @@ public sealed class ActiveWindow {
     return null;
   }
 
+  // The closest control around something that is no control itself.
+  AutomationElement Holder(AutomationElement inner) {
+    var e = inner;
+    for (int i = 0; i < 12 && e != null; i++) {
+      if (Automation.Compare(e, root)) return null;
+      var type = e.Current.ControlType;
+      if (Role(type) != null) return e;
+      if (type == ControlType.Document) return null;
+      e = walker.GetParent(e);
+    }
+    return null;
+  }
+
   // Chrome often answers a hit test with a page container (a Group or the
   // Document) instead of the control under the point. Accept a container
   // only when it actually holds the element. Another control on top still
@@ -153,6 +169,9 @@ public sealed class ActiveWindow {
   bool Covers(AutomationElement hit, AutomationElement element) {
     if (Automation.Compare(element, hit)) return true;
     if (Role(hit.Current.ControlType) != null) return false;
+    // A picture or a video inside a card is a part of that card.
+    var owner = Holder(hit);
+    if (owner != null && Automation.Compare(owner, element)) return true;
     var e = element;
     for (int i = 0; i < 40 && e != null; i++) {
       e = walker.GetParent(e);
@@ -484,11 +503,68 @@ public sealed class ActiveWindow {
     }
   }
 
+  static double Gap(Rect box, int x, int y) {
+    double dx = Math.Max(Math.Max(box.Left - x, 0), x - box.Right);
+    double dy = Math.Max(Math.Max(box.Top - y, 0), y - box.Bottom);
+    return Math.Sqrt(dx * dx + dy * dy);
+  }
+
+  // Walk() starts at the browser's toolbar and runs out of time on a heavy
+  // page, long before a popup at its end. This looks only around one point,
+  // nearest first, and reads all children of a container in one call.
+  public void Near(int x, int y, int reach) {
+    limit = 1600;
+    var kids = new CacheRequest();
+    kids.TreeFilter = Automation.ControlViewCondition;
+    kids.TreeScope = TreeScope.Element | TreeScope.Children;
+    kids.Add(AutomationElement.ControlTypeProperty);
+    kids.Add(AutomationElement.ProcessIdProperty);
+    kids.Add(AutomationElement.IsPasswordProperty);
+    kids.Add(AutomationElement.IsOffscreenProperty);
+    kids.Add(AutomationElement.IsEnabledProperty);
+    kids.Add(AutomationElement.BoundingRectangleProperty);
+    var open = new List<KeyValuePair<double, AutomationElement>>();
+    var found = new List<KeyValuePair<double, AutomationElement>>();
+    open.Add(new KeyValuePair<double, AutomationElement>(0, root));
+    int budget = 4000;
+    while (open.Count > 0 && budget > 0 && timer.ElapsedMilliseconds < 900) {
+      int at = open.Count - 1;
+      for (int i = at - 1; i >= 0; i--) if (open[i].Key < open[at].Key) at = i;
+      var parent = open[at].Value;
+      open.RemoveAt(at);
+      AutomationElementCollection children;
+      try { children = parent.GetUpdatedCache(kids).CachedChildren; }
+      catch (ElementNotAvailableException) { continue; }
+      foreach (AutomationElement c in children) {
+        if (--budget <= 0) break;
+        if (!Allowed(c)) continue;
+        var info = c.Cached;
+        var box = info.BoundingRectangle;
+        // A box without a size can still hold something, such as a popup.
+        bool flat = box.IsEmpty || box.Width < 2 || box.Height < 2;
+        double gap = flat ? 0 : Gap(box, x, y);
+        if (gap > reach) continue;
+        if (!flat && Role(info.ControlType) != null)
+          found.Add(new KeyValuePair<double, AutomationElement>(gap, c));
+        if (!Field(info.ControlType) && info.ControlType != ControlType.Text && info.ControlType != ControlType.Image)
+          open.Add(new KeyValuePair<double, AutomationElement>(gap, c));
+      }
+    }
+    found.Sort((a, b) => a.Key.CompareTo(b.Key));
+    foreach (var pair in found) {
+      if (controls.Count >= 48 || timer.ElapsedMilliseconds >= limit) break;
+      try {
+        var row = Read(pair.Value.GetUpdatedCache(cache));
+        if (row != null && !controls.Exists(c => c.id == row.id)) controls.Add(row);
+      } catch (ElementNotAvailableException) {}
+    }
+  }
+
   public void Probe(int x, int y) {
     var hit = Hit(x, y);
     if (hit == null) return;
     if (Role(hit.Current.ControlType) == null) {
-      hit = Under(hit, x, y);
+      hit = Under(hit, x, y) ?? Holder(hit);
       if (hit == null) return;
     }
     var node = hit.GetUpdatedCache(cache);
@@ -535,6 +611,8 @@ if ($request.tabs -or $request.lookup -or $request.player) {
         if ($request.window) {
           if ($request.window -cne $view.window) { throw 'changed' }
           $view.Probe($request.x, $request.y)
+        } elseif ($request.near) {
+          $view.Near($request.x, $request.y, $request.near)
         } else {
           if ($request.longer) { $view.Longer() }; $view.Walk()
         }
@@ -576,6 +654,8 @@ if ($request.tabs -or $request.lookup -or $request.player) {
 if ($request.window) {
   if ($request.window -cne $view.window) { exit 1 }
   $view.Probe($request.x, $request.y)
+} elseif ($request.near) {
+  $view.Near($request.x, $request.y, $request.near)
 } else {
   if ($request.longer) { $view.Longer() }; $view.Walk()
 }
@@ -689,13 +769,19 @@ function openHelper(start) {
 
 function createAdapter(start = process.platform === "win32" && spawn, reader) {
   function run(method, options) {
-    const { window, control, signal, check, point, longer } = options ?? {};
-    const reading = method === "snapshot",
+    const { window, control, signal, check, point, longer, reach } =
+      options ?? {};
+    const reading = method === "snapshot" || method === "near",
       press = method === "press";
     const failure = reading ? null : false;
     if (!start || signal?.aborted) return Promise.resolve(failure);
     const request = { self: process.pid };
     if (reading && longer) request.longer = true;
+    if (method === "near") {
+      if (![point?.x, point?.y, reach].every(Number.isInteger) || reach < 1)
+        return Promise.resolve(null);
+      Object.assign(request, { x: point.x, y: point.y, near: reach });
+    }
     let expected;
     if (!reading) {
       expected = item(control);
@@ -800,6 +886,7 @@ function createAdapter(start = process.platform === "win32" && spawn, reader) {
   }
   return {
     snapshot: (options) => run("snapshot", options),
+    near: (options) => run("near", options),
     matches: (options) => run("matches", options),
     press: (options) => run("press", options),
   };
