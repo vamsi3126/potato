@@ -224,30 +224,7 @@ const pages = {
     ];
   },
   voices() {
-    const { owner } = prefs;
-    const known = owner?.enrolled || owner?.broken;
     return [
-      owner?.supported && h(".lab", null, tr("Input voice")),
-      owner?.supported &&
-        known &&
-        toggles(
-          tr("Only my voice"),
-          tr(
-            owner.broken
-              ? "Your voiceprint can’t be read. Teach it again."
-              : "Potato ignores everyone else",
-          ),
-          owner.on,
-          attempt((on) =>
-            sky.invoke("ownerVoice", on ? "on" : "off").then(applyPrefs),
-          ),
-        ),
-      owner?.supported &&
-        opens(
-          tr(known ? "Teach it again" : "Teach Potato your voice"),
-          tr("Read five short lines aloud"),
-          () => sky.invoke("ownerVoice", "teach").catch(fail),
-        ),
       h(".lab", null, tr("Output voice")),
       choices(
         tr("Output voice"),

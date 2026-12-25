@@ -224,56 +224,43 @@ test("response.done completes normally for valid text-only responses", async () 
   assert.deepEqual(acted, []);
 });
 
-test("malformed function_call arguments surface a clean tool error", async () => {
-  const { client, ws } = setup();
-  ws.open();
-  await client.ask("Hi");
-  await assert.rejects(
-    client.receive({
-      type: "response.done",
-      response: {
-        metadata: { turn: "1" },
-        status: "completed",
-        output: [
-          {
-            type: "function_call",
-            name: "desktop",
-            arguments: "null",
-            call_id: "c1",
-          },
-        ],
-      },
-    }),
-    /Expected 1–8 actions/,
-  );
-});
-
-test("an invalid later tool cannot leak its arguments or run a partial batch", async () => {
-  const { client, ws, done, acted } = setup();
+test("a wrong tool call is corrected once, then the person is asked", async () => {
+  const { client, ws, done, errors, acted } = setup();
   ws.open();
   await client.ask("Go down");
-  const call = {
+  const good = {
     type: "function_call",
     name: "desktop",
     call_id: "one",
     arguments: JSON.stringify({ steps: [{ action: "scroll", dy: 200 }] }),
   };
-  await assert.rejects(
+  const reply = (...output) =>
     client.receive({
       type: "response.done",
-      response: {
-        metadata: { turn: "1" },
-        status: "completed",
-        output: [
-          call,
-          { ...call, call_id: "two", arguments: "private, broken JSON" },
-        ],
-      },
-    }),
-    { message: "Invalid tool arguments from OpenAI." },
-  );
-  assert.deepEqual(acted, []);
+      response: { metadata: { turn: "1" }, status: "completed", output },
+    });
+  await reply(good, {
+    ...good,
+    call_id: "two",
+    arguments: "private, broken JSON",
+  });
+  assert.deepEqual(acted, [], "no part of the group may run");
   assert.deepEqual(done, []);
+  const answers = ws.sent.filter(
+    (m) => m.item?.type === "function_call_output",
+  );
+  assert.deepEqual(
+    answers.map((m) => m.item.call_id),
+    ["one", "two"],
+  );
+  assert.match(answers[0].item.output, /No input was sent/);
+  assert.doesNotMatch(JSON.stringify(ws.sent), /private/);
+  assert.equal(ws.sent.at(-1).type, "response.create");
+  await reply({ ...good, call_id: "three", arguments: "null" });
+  assert.match(done[0], /What should I do/);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(acted, []);
+  assert.equal(ws.readyState, 1, "the conversation stays open");
 });
 
 test("Realtime connection failures use fixed messages without upstream text", () => {

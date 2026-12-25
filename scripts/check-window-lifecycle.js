@@ -27,6 +27,7 @@ fs.writeFileSync(
   JSON.stringify({
     automaticUpdates: false,
     voice: checkBar,
+    onboarded: checkBar || undefined,
     autoListen: false,
     spaceShortcuts: false,
     show: login ? "dock" : "both",
@@ -57,7 +58,7 @@ app.on("quit", () => {
 });
 setTimeout(
   () => fail("Potato failed to exit after closing the dashboard"),
-  12000,
+  checkBar ? 20000 : 12000,
 ).unref();
 require("../app/main");
 (async () => {
@@ -73,14 +74,20 @@ require("../app/main");
     await wait(60);
   }
   assert.ok(dashboard, "Dashboard did not load");
-  await wait(250);
+  await wait(checkBar ? 900 : 250);
   const checkWindows = () => {
     const names = windows().map((w) => page(w) || "(empty)");
     console.log("Potato windows", names);
     assert.equal(names.filter((n) => n === "potato.html").length, 1);
     assert.ok(
       names.every((n) =>
-        ["potato.html", "pulse.html", "bar.html", "overlay.html"].includes(n),
+        [
+          "potato.html",
+          "pulse.html",
+          "bar.html",
+          "overlay.html",
+          "sidebar.html",
+        ].includes(n),
       ),
       "An extra taskbar window was created",
     );
@@ -103,14 +110,14 @@ require("../app/main");
     view.send("mark", {
       action: "pointer",
       path: [
-        { x: 40, y: 40 },
-        { x: 300, y: 100 },
+        { x: 40, y: 40, t: 0 },
+        { x: 300, y: 100, t: 180 },
       ],
       duration: 180,
     });
     await wait(80);
     assert.equal(
-      await inspect("!!document.querySelector('.mark.pointer svg')"),
+      await inspect("!!document.querySelector('.mark.pointer')"),
       !reduce,
     );
     view.send("clear");

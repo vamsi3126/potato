@@ -92,7 +92,9 @@ function question(
   } else if (action === "save_screenshot") {
     title = "Save a screenshot?";
     details =
-      "Save the primary screen as a PNG in " +
+      (step.w != null
+        ? "Save this part of the screen as a PNG in "
+        : "Save the primary screen as a PNG in ") +
       (step.text === "choose"
         ? "a folder you choose"
         : step.text || "Pictures / Potato") +
@@ -117,6 +119,18 @@ function question(
     no = "Don’t run";
   } else if (kind === "move") {
     title = tr("Move or rename this?");
+    details = effect();
+  } else if (action === "record" && platform === "win32") {
+    title = step.seconds
+      ? tr("Record your screen for {seconds} seconds?", {
+          seconds: step.seconds,
+        })
+      : tr("Record your screen?");
+    details = tr(
+      "With the sound of this PC and your microphone. It saves to your Videos folder.",
+    );
+  } else if (action === "drag") {
+    title = tr("Drag this?");
     details = effect();
   } else if (action === "record") {
     title = tr("Record your screen for {seconds} seconds?", {

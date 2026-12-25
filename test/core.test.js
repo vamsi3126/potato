@@ -69,7 +69,13 @@ test("reject malformed actions before executing a batch", () => {
     { action: "box", x: 900, y: 30, w: 200, h: 5 },
     { action: "type", text: "" },
     { action: "scroll", dy: Infinity },
-    { action: "record", seconds: 60 },
+    { action: "record", seconds: 1.5 },
+    { action: "record", seconds: 99999 },
+    { action: "drag", x: 1, y: 1 },
+    { action: "drag", x: 1, y: 1, to_x: 1200, to_y: 5 },
+    { action: "save_screenshot", x: 900, y: 30, w: 200, h: 5 },
+    { action: "save_screenshot", x: 900 },
+    { action: "stop_recording" },
   ])
     assert.throws(() => validate([{ action: "click" }, step]));
   validate([local("screenshot"), local("record 3")]);

@@ -259,10 +259,12 @@ function paint(d) {
         (d.shortcut ? "Current shortcut · " + d.shortcut : "Use Island below.");
   $("desktopCard").hidden = d.provider === "minicpm";
   $("pointerCard").hidden = d.smartMouse === undefined;
+  $("sidebarCard").hidden = d.sidebar === undefined;
   for (const id of [
     "spaceShortcuts",
     "shareDesktop",
     "smartMouse",
+    "sidebar",
     "rememberChats",
   ]) {
     $(id).disabled = !!d.active;
@@ -442,7 +444,6 @@ function paint(d) {
     b.textContent = wake ? "Turn off Hey Potato" : "Enable “Hey Potato”";
   $("mode").disabled = wake;
   $("liveReplies").checked = d.liveReplies !== false;
-  if (typeof teachPaint === "function") teachPaint(d);
   if (heard) $("hint").textContent = "Heard · " + heard;
   if (d.kind === "heard") return;
   if (d.kind === "dictating" && d.text.startsWith("Say your"))
@@ -567,8 +568,6 @@ async function loadKeys(list) {
   );
 }
 const dialog = document.querySelector("dialog");
-const others = () =>
-  current.owner?.on ? "" : "Nearby voices can trigger actions. ";
 for (const b of all("[data-start]"))
   b.onclick = () => {
     if (current.wake !== "off") return action("wake", "off");
@@ -580,10 +579,10 @@ for (const b of all("[data-start]"))
     $("consent").textContent =
       $("mode").value === "live"
         ? "Windows listens locally until you turn Hey Potato off, including after a restart. Hey Potato followed by a listed shortcut runs it automatically. " +
-          others() +
+          "Nearby voices can trigger actions. " +
           "Hey Potato alone starts sharing microphone audio and the primary display with your AI provider. Usage may cost money."
         : "Your mic stays on locally until you turn Hey Potato off, including after a restart. After “Hey Potato”, listed commands run automatically. If a text AI is connected, your next sentence is sent to it with a screenshot. " +
-          others() +
+          "Nearby voices can trigger actions. " +
           "Say “go to sleep” for standby.";
     dialog.showModal();
   };
@@ -608,6 +607,7 @@ for (const id of [
   "spaceShortcuts",
   "shareDesktop",
   "smartMouse",
+  "sidebar",
   "rememberChats",
 ])
   $(id).onchange = async () => {
@@ -832,5 +832,4 @@ function paintTasks(data) {
     }
   }
 }
-// voice-setup.js loads next and paints its own part of this.
-setTimeout(() => action("state"));
+action("state");

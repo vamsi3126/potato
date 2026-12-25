@@ -82,6 +82,10 @@ function desktop(platform, reviewMode) {
           return act([{ action: "click" }], true);
         },
         cancel,
+        afterFailure(message, talking) {
+          voice = talking;
+          return afterFailure(Error(message));
+        },
         stop: () => ipcMain.emit("stop", { sender: bar.webContents }),
         observe: (frame) => guard.observe(frame),
         actWithMovingScreen(steps) {
@@ -182,6 +186,25 @@ test("hands-free sends a failed step back to the model to fix", async () => {
     assert.deepEqual(desk.approvals, [], mode);
     assert.deepEqual(desk.keys, [], mode);
   }
+});
+
+test("a failed step in a spoken conversation is asked about, not shown", () => {
+  for (const mode of ["matters", "all"]) {
+    const desk = desktop("win32", mode);
+    const report = desk.afterFailure("Unsupported app", true);
+    assert.match(report, /did not work: Unsupported app/);
+    assert.match(report, /ask what they want to do/);
+    assert.equal(desk.afterFailure("Unsupported app", false), null, "typed");
+    for (const stop of [
+      "Paused · You took control",
+      "Action cancelled",
+      "Windows blocked input",
+      "Paused · Another action is running",
+    ])
+      assert.equal(desk.afterFailure(stop, true), null, stop);
+  }
+  const desk = desktop("win32", "never");
+  assert.match(desk.afterFailure("Unsupported app", true), /fix it another/);
 });
 
 test("hands-free still stops when the person takes over", async () => {

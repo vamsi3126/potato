@@ -835,8 +835,29 @@ test("an invalid later call prevents the entire group from running", async (t) =
   });
   await flush();
   assert.deepEqual(actions, []);
-  assert.match(errors[0], /Unsupported action/);
-  assert.equal(ws.readyState, 3);
+  assert.deepEqual(errors, []);
+  assert.match(JSON.stringify(ws.sent.at(-1)), /Unsupported action/);
+  assert.equal(ws.readyState, 1);
+});
+test("a window switch without a name is corrected, then asked about", async (t) => {
+  const { bot, actions, answers, errors } = setup(t);
+  const ws = await start(bot);
+  await bot.ask("Go back to my notes");
+  await bot.receive({ calls: [desktopCall("a", { action: "focus" })] });
+  assert.match(JSON.stringify(ws.sent.at(-1)), /Invalid window name/);
+  assert.deepEqual(answers, []);
+  await bot.receive({
+    calls: [desktopCall("b", { action: "focus", text: " " })],
+  });
+  assert.deepEqual(answers, ["Which window should I switch to?"]);
+  await bot.ask("The one called Notes");
+  await bot.receive({
+    calls: [desktopCall("c", { action: "focus", target: "Notes" })],
+  });
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0][0].text, "Notes");
+  assert.deepEqual(errors, []);
+  assert.equal(ws.readyState, 1);
 });
 test("Windows typing pauses spare the live deadline only during input", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -1171,7 +1192,7 @@ test("Google transcript fragments constrain the call like one transcript", async
   const click = [{ action: "click", x: 500, y: 500 }];
   for (const [fragments, steps, expected, error] of [
     [["Scroll", " up."], scroll, [[{ action: "scroll", dy: -600 }]]],
-    [["Point at", " the Play", " button"], click, [], /marker/],
+    [["Point at", " the Play", " button"], click, [], /What should I point at/],
   ]) {
     const { bot, actions, errors } = setup(t, "gemini", {
       findLabel: async () => null,
@@ -1489,7 +1510,7 @@ test("exact OpenRouter voice actions return a result without another response re
 });
 
 test("the label reader can relocate a mark but cannot authorize a click", async (t) => {
-  const { bot, actions, errors } = setup(t, "gemini", {
+  const { bot, actions, answers, errors } = setup(t, "gemini", {
     findLabel: async (frame, target) => {
       assert.equal(frame, blue);
       assert.equal(target, "Play button");
@@ -1517,7 +1538,9 @@ test("the label reader can relocate a mark but cannot authorize a click", async 
   });
   await flush();
   assert.equal(actions.length, 1);
-  assert.match(errors[0], /pointing request/);
+  assert.match(answers.at(-1), /What should I point at/);
+  assert.deepEqual(errors, []);
+  assert.equal(ws.readyState, 1);
 });
 
 test("Stop while checking a label prevents a late mark", async (t) => {

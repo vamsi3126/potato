@@ -62,6 +62,7 @@ class Attempts {
           a.includes("click") ? "click" : a,
           step.text || "",
           step.count || 0,
+          ...(a === "save_screenshot" ? [step.x, step.y, step.w, step.h] : []),
           step.target?.toLowerCase() || "",
         ]),
       )

@@ -1,0 +1,132 @@
+/* Everything is measured in the window's width, so the bar keeps its shape at
+   any size: 1vw is a hundredth of how wide it is. */
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--ui);
+  user-select: none;
+}
+#side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 14vw 0 15vw;
+  border: 1px solid var(--color-line);
+  border-right: 0;
+  border-radius: 32vw 0 0 32vw;
+  background: var(--surface);
+  cursor: grab;
+}
+#side.left {
+  border-right: 1px solid var(--color-line);
+  border-left: 0;
+  border-radius: 0 32vw 32vw 0;
+}
+#hold {
+  position: absolute;
+  top: 6vw;
+  width: 20vw;
+  height: 4vw;
+  border-radius: 2vw;
+  background: var(--color-off);
+}
+button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 76vw;
+  height: 76vw;
+  padding: 0;
+  border: 0;
+  border-radius: 22vw;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+#potato img {
+  width: 72vw;
+  height: 72vw;
+  transition: transform var(--motion-quick);
+}
+#potato:hover img {
+  transform: rotate(-6deg);
+}
+.tool {
+  background: var(--color-fill);
+}
+.tool:hover {
+  background: var(--color-fill-hover);
+}
+.tool svg {
+  width: 42vw;
+  height: 42vw;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#video .stop,
+.recording #video .start {
+  display: none;
+}
+.recording #video {
+  background: var(--color-stop);
+  color: var(--color-surface-solid);
+}
+.recording #video .stop {
+  display: block;
+  width: 32vw;
+  height: 32vw;
+  fill: currentColor;
+}
+#time {
+  font-size: 21vw;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+#time.long {
+  font-size: 17vw;
+}
+/* Pull this corner to make the bar bigger or smaller. */
+#corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vw;
+  pointer-events: none;
+}
+.left #corner {
+  transform: scaleX(-1);
+}
+#corner path {
+  fill: none;
+  stroke: var(--color-text-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: stroke;
+  cursor: nwse-resize;
+}
+.left #corner path {
+  cursor: nesw-resize;
+}
+#corner .hold {
+  opacity: 0;
+  stroke-width: 12;
+}
+#corner:hover path {
+  stroke: var(--color-ice);
+}
+@media (prefers-reduced-motion: reduce) {
+  #potato img {
+    transition: none;
+  }
+}

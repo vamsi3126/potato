@@ -1,10 +1,18 @@
 // The bar at rest. It only grows when there is something to show.
 const compact = { width: 240, height: 42 };
-// How big the island is while it rests. The person chooses within these.
+// How big the island is while it rests. The person chooses within these, up to
+// the whole screen it is on.
 const island = {
-  width: { least: 270, normal: 300, most: 600 },
-  height: { least: 90, normal: 101, most: 200 },
+  width: { least: 270, normal: 300, most: 10000 },
+  height: { least: 90, normal: 101, most: 10000 },
 };
+const islandLimits = (area) => ({
+  width: { ...island.width, most: Math.max(island.width.least, area.width) },
+  height: {
+    ...island.height,
+    most: Math.max(island.height.least, area.height),
+  },
+});
 const fits = (value) =>
   !!value &&
   typeof value === "object" &&
@@ -91,12 +99,8 @@ class BarBounds {
   place(area, current, size = compact) {
     const within = (value, low, high) =>
       Math.min(high, Math.max(low, Math.ceil(value)));
-    const width = within(
-      size.width,
-      180,
-      Math.min(area.width, island.width.most),
-    );
-    const height = within(size.height, compact.height, area.height - 24);
+    const width = within(size.width, 180, area.width);
+    const height = within(size.height, compact.height, area.height);
     if (!current) {
       this.sent = false;
       this.center = area.x + area.width / 2;
@@ -121,4 +125,4 @@ class BarBounds {
     return this.last;
   }
 }
-module.exports = { compact, island, fits, islandSize, BarBounds };
+module.exports = { compact, islandLimits, fits, islandSize, BarBounds };

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'"
+    />
+    <title>Potato</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="brand.css" />
+    <link rel="stylesheet" href="sidebar.css" />
+  </head>
+  <body>
+    <main id="side">
+      <i id="hold" aria-hidden="true"></i>
+      <button id="potato">
+        <img src="potato.svg" alt="" draggable="false" />
+      </button>
+      <button id="video" class="tool">
+        <svg class="start" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="6.5" width="12.5" height="11" rx="2.5" />
+          <path d="m15.5 10.5 5-3v9l-5-3" />
+        </svg>
+        <svg class="stop" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="6" y="6" width="12" height="12" rx="2" />
+        </svg>
+        <span id="time" hidden></span>
+      </button>
+      <button id="shot" class="tool">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 8.500V6a2 2 0 0 1 2-2h2.500M15.500 4H18a2 2 0 0 1 2 2v2.500M20 15.500V18a2 2 0 0 1-2 2h-2.500M8.500 20H6a2 2 0 0 1-2-2v-2.500"
+          />
+          <circle cx="12" cy="12" r="3.200" />
+        </svg>
+      </button>
+      <svg id="corner" viewBox="0 0 56 56" aria-hidden="true">
+        <path d="M5 21A16 16 0 0 1 21 5" />
+        <path class="hold" d="M3 24A21 21 0 0 1 24 3" />
+      </svg>
+    </main>
+    <script src="sidebar-view.js"></script>
+  </body>
+</html>

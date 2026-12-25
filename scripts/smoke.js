@@ -145,7 +145,7 @@ app
     let bar;
     await until(() => {
       bar = BrowserWindow.getAllWindows().find((w) =>
-        w.webContents.getURL().endsWith("bar.html"),
+        w.webContents.getURL().endsWith("/bar.html"),
       );
       return bar;
     }, "the bar");

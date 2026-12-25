@@ -106,7 +106,7 @@ function pictureOf(step, frame, item) {
     }
     return { picture, marker };
   }
-  if (step.action !== "copy_region") return {};
+  if (step.action !== "copy_region" && step.w == null) return {};
   const image = region(frame, step),
     size = image.getSize();
   const picture = image

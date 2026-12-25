@@ -332,6 +332,18 @@ function local(input, language, platform = process.platform) {
     if (chordOnly.test(press)) return { action: "press", text: press };
   }
   if (text === "click") return { action: "click" };
+  if (
+    /^(?:(?:start|begin) (?:a |the |my )?(?:screen )?recording(?: (?:my |the )?screen)?|(?:start )?record(?:ing)? (?:my |the |this )?screen|(?:screen )?record(?:ing)? (?:shuru |start |chalu )?(?:karo|kar do))(?: (?:with|and) (?:the )?(?:audio|sound|voice))?$/.test(
+      text,
+    )
+  )
+    return { action: "record" };
+  if (
+    /^(?:(?:stop|end|finish) (?:the |my )?(?:screen )?recording|(?:screen )?recording (?:band|stop|khatam) (?:karo|kar do))$/.test(
+      text,
+    )
+  )
+    return { action: "stop_recording" };
   const record = /^record (\d+)(?: seconds?)?$/.exec(text);
   if (record) return { action: "record", seconds: +record[1] };
   return quickCommand(input, language);
@@ -471,14 +483,18 @@ const actions = [
   "line",
   "copy_region",
   "record",
+  "stop_recording",
+  "drag",
   "wait",
   "recall",
   "console",
   "create_image",
   "files",
+  "clips",
 ];
 const { effects } = require("./controls/cost");
 const { ops: fileOps } = require("./files");
+const { longest } = require("./recorder");
 const number = { type: "number", minimum: 0, maximum: 1000 };
 const maxSteps = 8;
 const tool = {
@@ -502,12 +518,14 @@ const tool = {
             y: number,
             w: number,
             h: number,
+            to_x: number,
+            to_y: number,
             text: {
               type: "string",
               description:
-                "For recall give the topic of the earlier chat in a few words. For files give the exact name shown in the folder, with folder or file after it when two items share a name, several names on separate lines, or selected. For create_image describe the whole picture, or with edit only the change. For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. Open also takes a website by name, such as youtube, gmail, whatsapp, instagram, netflix, amazon, github and other well-known ones. Never type their address or click through a browser to get there. For a page of a browser itself use open with the browser and the page, such as chrome extensions, edge settings, firefox settings, chrome privacy settings, edge passwords, chrome downloads settings or brave history. For developer tools open chrome inspect, chrome console, edge network panel and so on. To run a command in the Console of the browser in front use the console action with the exact JavaScript on one line as text. It opens the Console itself, so never click, type or press Enter for it. Windows settings is another thing. For a match or other live sport on JioHotstar open hotstar sports. For a show or film there open hotstar search and its title. To open Chrome in a certain profile use chrome profile 1 for the first one, or chrome profile and its name. If the user did not say which profile, send just chrome and never pick one. Potato asks. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (" +
+                "For recall give the topic of the earlier chat in a few words. For files give the exact name shown in the folder, with folder or file after it when two items share a name, several names on separate lines, or selected. For clips give the folder with the videos and photos. For create_image describe the whole picture, or with edit only the change. For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. Open also takes a website by name, such as youtube, gmail, whatsapp, instagram, netflix, amazon, github and other well-known ones. Never type their address or click through a browser to get there. For a page of a browser itself use open with the browser and the page, such as chrome extensions, edge settings, firefox settings, chrome privacy settings, edge passwords, chrome downloads settings or brave history. For developer tools open chrome inspect, chrome console, edge network panel and so on. To run a command in the Console of the browser in front use the console action with the exact JavaScript on one line as text. It opens the Console itself, so never click, type or press Enter for it. Windows settings is another thing. For a match or other live sport on JioHotstar open hotstar sports. For a show or film there open hotstar search and its title. To open Chrome in a certain profile use chrome profile 1 for the first one, or chrome profile and its name. If the user did not say which profile, send just chrome and never pick one. Potato asks. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (" +
                 Object.keys(windows.apps).join(", ") +
-                "). For save_screenshot omit text or use desktop, documents, downloads, pictures or choose. For select_file give a basename or omit it for a picker. For gmail_compose provide one email address. Omit text for attach_file. Otherwise literal typing, label, shortcut or app name: " +
+                "). For save_screenshot omit text or use desktop, documents, downloads, pictures or choose. To snap only one image or area, also give its exact box as x, y, w and h. For select_file give a basename or omit it for a picker. For gmail_compose provide one email address. Omit text for attach_file. Otherwise literal typing, label, shortcut or app name: " +
                 appNames.join(", "),
             },
             target: {
@@ -521,7 +539,8 @@ const tool = {
             },
             seconds: {
               type: "number",
-              description: "Recording length, 1–15 seconds",
+              description:
+                "Only for record, and only when the user names a length. Leave it out to record until the user says to stop.",
             },
             op: {
               type: "string",
@@ -550,7 +569,17 @@ const tool = {
     },
   },
 };
+// A step the model got wrong is marked, so a conversation can go on: nothing
+// was sent, and the model can be told what to correct.
 function validate(steps) {
+  try {
+    return checkSteps(steps);
+  } catch (error) {
+    error.badStep = true;
+    throw error;
+  }
+}
+function checkSteps(steps) {
   if (!Array.isArray(steps) || !steps.length || steps.length > maxSteps)
     throw Error(`Expected 1–${maxSteps} actions`);
   for (const s of steps) {
@@ -608,10 +637,16 @@ function validate(steps) {
       if (steps.length > 1) throw Error("Use create_image alone");
       s.edit = s.edit === true;
     }
+    if (a === "clips") {
+      if (steps.length > 1) throw Error("Use clips alone");
+      s.text = String(s.text ?? "").trim();
+      if (s.text.length > 200) throw Error("Invalid text");
+    }
     if (a === "recall") {
       if (steps.length > 1) throw Error("Use recall alone");
       s.text = String(s.text ?? "").slice(0, 200);
     }
+    if (a === "focus" && !String(s.text ?? "").trim()) s.text = s.target;
     // An optional hint for local targeting. Drop anything unusable instead
     // of failing the whole call.
     if (s.target !== undefined) {
@@ -660,13 +695,34 @@ function validate(steps) {
     }
     if (a === "scroll" && (!Number.isInteger(s.dy) || Math.abs(s.dy) > 3000))
       throw Error("Invalid scroll amount");
-    if (
-      a === "record" &&
-      (!Number.isInteger(s.seconds) || s.seconds < 1 || s.seconds > 15)
-    )
-      throw Error("Record 1–15 seconds");
+    // On Windows a recording goes on until it is stopped, unless a length
+    // was asked for. Elsewhere it is a short clip without sound.
+    if (a === "record") {
+      const open = process.platform === "win32";
+      if (open && !s.seconds) delete s.seconds;
+      else if (
+        !Number.isInteger(s.seconds) ||
+        s.seconds < 1 ||
+        s.seconds > (open ? longest : 15)
+      )
+        throw Error(open ? "Invalid recording length" : "Record 1–15 seconds");
+    }
+    if (a === "stop_recording" && steps.length > 1)
+      throw Error("Use stop_recording alone");
+    if (a === "drag") {
+      if (process.platform !== "win32")
+        throw Error("Dragging works only on Windows");
+      if (
+        ![x, y, s.to_x, s.to_y].every(
+          (n) => Number.isFinite(n) && n >= 0 && n <= 1000,
+        )
+      )
+        throw Error("For drag give x, y, to_x and to_y");
+    }
+    const part = a === "save_screenshot" && [x, y, w, h].some((n) => n != null);
     if (
       ["move", "label", "line", "box", "copy_region"].includes(a) ||
+      part ||
       x != null ||
       y != null
     ) {
@@ -674,7 +730,7 @@ function validate(steps) {
         throw Error("Invalid position");
     }
     if (
-      ["box", "line", "copy_region"].includes(a) &&
+      (part || ["box", "line", "copy_region"].includes(a)) &&
       (![w, h].every((n) => Number.isFinite(n) && n > 0) ||
         x + w > 1000 ||
         y + h > 1000)

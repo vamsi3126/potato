@@ -62,6 +62,7 @@ function needsReview(step) {
   return [
     "record",
     "copy_region",
+    "drag",
     "type",
     "close_window",
     "close_tab",
@@ -74,6 +75,7 @@ const mutates = (s) =>
     "type",
     "press",
     "scroll",
+    "drag",
     "open",
     "focus",
     "close_tab",
@@ -81,7 +83,8 @@ const mutates = (s) =>
     "attach_file",
     ...require("../window-control").operations,
   ].includes(s.action);
-function signature({ action, x, y, dy, text }, item) {
+function signature({ action, x, y, to_x, to_y, dy, text }, item) {
+  if (action === "drag") return JSON.stringify([action, x, y, to_x, to_y]);
   if (action.includes("click")) {
     if (!item) {
       return Number.isFinite(x) && Number.isFinite(y)

@@ -1,15 +1,7 @@
 const korean = {
   Voices: "목소리",
   "{voice} answers": "{voice} 목소리로 대답",
-  "Input voice": "입력 목소리",
   "Output voice": "출력 목소리",
-  "Only my voice": "내 목소리만",
-  "Potato ignores everyone else": "Potato가 다른 사람의 말은 무시합니다",
-  "Your voiceprint can’t be read. Teach it again.":
-    "저장된 음성 정보를 읽을 수 없습니다. 다시 등록하세요.",
-  "Teach it again": "다시 등록",
-  "Teach Potato your voice": "Potato에 내 목소리 등록",
-  "Read five short lines aloud": "짧은 문장 다섯 개를 소리 내어 읽기",
   "You hear the new voice in your next conversation.":
     "다음 대화부터 새 목소리로 들립니다.",
   "Your AI replies in text, so the closest Windows voice reads it. Gemini Live sounds more natural.":
@@ -44,7 +36,6 @@ const korean = {
   "Use the standard size": "기본 크기 사용",
   "You can also pull the island’s bottom right corner.":
     "아일랜드의 오른쪽 아래 모서리를 당겨도 됩니다.",
-  "I didn’t recognize your voice": "목소리를 알아보지 못했습니다",
   "Moved.": "옮겼습니다.",
   "Button color": "버튼 색상",
   "Use green": "초록색 사용",
@@ -653,6 +644,23 @@ const korean = {
     "소리 없이 영상만 녹화해 ‘동영상’ 폴더에 저장합니다.",
   "Video only, no sound. It saves to your Videos folder.":
     "소리 없이 영상만 녹화해 ‘비디오’ 폴더에 저장합니다.",
+  "Record video": "영상 녹화",
+  "Stop recording": "녹화 중지",
+  Screenshot: "스크린샷",
+  "Open Potato": "Potato 열기",
+  "Hide side bar": "사이드바 숨기기",
+  "The side bar is hidden. Turn it on again in Settings.":
+    "사이드바를 숨겼습니다. 설정에서 다시 켤 수 있습니다.",
+  "Drag over what you want, or click for the whole screen. Esc cancels.":
+    "원하는 부분을 드래그하거나 클릭해 전체 화면을 선택하세요. Esc를 누르면 취소됩니다.",
+  "Screenshot copied and saved in Pictures.":
+    "스크린샷을 복사하고 ‘사진’ 폴더에 저장했습니다.",
+  "Screenshot saved in Pictures.": "스크린샷을 ‘사진’ 폴더에 저장했습니다.",
+  "Looking through your clips": "클립을 살펴보는 중",
+  "Record your screen?": "화면을 녹화할까요?",
+  "With the sound of this PC and your microphone. It saves to your Videos folder.":
+    "이 PC의 소리와 마이크 소리를 함께 녹화해 ‘비디오’ 폴더에 저장합니다.",
+  "Drag this?": "이것을 드래그할까요?",
   "Copy a picture of your screen?": "화면 사진을 복사할까요?",
   "It replaces what’s on your clipboard.": "클립보드에 있던 내용을 대체합니다.",
   "Type this?": "입력할까요?",
@@ -824,15 +832,7 @@ const korean = {
 const simplifiedChinese = {
   Voices: "声音",
   "{voice} answers": "由{voice}回答",
-  "Input voice": "输入声音",
   "Output voice": "输出声音",
-  "Only my voice": "仅限我的声音",
-  "Potato ignores everyone else": "Potato 会忽略其他人",
-  "Your voiceprint can’t be read. Teach it again.":
-    "无法读取你的声纹。请重新录入。",
-  "Teach it again": "重新录入",
-  "Teach Potato your voice": "让 Potato 认识你的声音",
-  "Read five short lines aloud": "朗读五句短句",
   "You hear the new voice in your next conversation.":
     "下次对话时会使用新声音。",
   "Your AI replies in text, so the closest Windows voice reads it. Gemini Live sounds more natural.":
@@ -867,7 +867,6 @@ const simplifiedChinese = {
   "Use the standard size": "使用标准尺寸",
   "You can also pull the island’s bottom right corner.":
     "也可以拖动浮岛的右下角。",
-  "I didn’t recognize your voice": "没认出你的声音",
   "Moved.": "已移动。",
   "Button color": "按钮颜色",
   "Use green": "使用绿色",
@@ -1426,6 +1425,23 @@ const simplifiedChinese = {
     "仅录制画面，没有声音。视频会保存到“影片”文件夹。",
   "Video only, no sound. It saves to your Videos folder.":
     "仅录制画面，没有声音。视频会保存到“视频”文件夹。",
+  "Record video": "录制视频",
+  "Stop recording": "停止录制",
+  Screenshot: "截图",
+  "Open Potato": "打开 Potato",
+  "Hide side bar": "隐藏侧边栏",
+  "The side bar is hidden. Turn it on again in Settings.":
+    "侧边栏已隐藏。可在设置中重新打开。",
+  "Drag over what you want, or click for the whole screen. Esc cancels.":
+    "拖动选择区域，或单击截取整个屏幕。按 Esc 取消。",
+  "Screenshot copied and saved in Pictures.":
+    "截图已复制并保存到“图片”文件夹。",
+  "Screenshot saved in Pictures.": "截图已保存到“图片”文件夹。",
+  "Looking through your clips": "正在查看你的片段",
+  "Record your screen?": "要录制屏幕吗？",
+  "With the sound of this PC and your microphone. It saves to your Videos folder.":
+    "会同时录下这台电脑的声音和麦克风。视频会保存到“视频”文件夹。",
+  "Drag this?": "要拖动这一项吗？",
   "Copy a picture of your screen?": "要复制屏幕截图吗？",
   "It replaces what’s on your clipboard.": "它会替换剪贴板中的内容。",
   "Type this?": "要输入吗？",
@@ -1650,15 +1666,7 @@ const simplifiedChinese = {
 const traditionalChinese = {
   Voices: "聲音",
   "{voice} answers": "由{voice}回答",
-  "Input voice": "輸入聲音",
   "Output voice": "輸出聲音",
-  "Only my voice": "僅限我的聲音",
-  "Potato ignores everyone else": "Potato 會忽略其他人",
-  "Your voiceprint can’t be read. Teach it again.":
-    "無法讀取你的聲紋。請重新錄入。",
-  "Teach it again": "重新錄入",
-  "Teach Potato your voice": "讓 Potato 認識你的聲音",
-  "Read five short lines aloud": "朗讀五句短句",
   "You hear the new voice in your next conversation.":
     "下次對話時會使用新聲音。",
   "Your AI replies in text, so the closest Windows voice reads it. Gemini Live sounds more natural.":
@@ -1693,7 +1701,6 @@ const traditionalChinese = {
   "Use the standard size": "使用標準尺寸",
   "You can also pull the island’s bottom right corner.":
     "也可以拖動浮島的右下角。",
-  "I didn’t recognize your voice": "沒認出你的聲音",
   "Moved.": "已移動。",
   "Button color": "按鈕顏色",
   "Use green": "使用綠色",
@@ -2253,6 +2260,23 @@ const traditionalChinese = {
     "只錄製畫面，沒有聲音。影片會儲存到「影片」檔案夾。",
   "Video only, no sound. It saves to your Videos folder.":
     "只錄製畫面，沒有聲音。影片會儲存到「影片」資料夾。",
+  "Record video": "錄製影片",
+  "Stop recording": "停止錄製",
+  Screenshot: "螢幕截圖",
+  "Open Potato": "打開 Potato",
+  "Hide side bar": "隱藏側邊列",
+  "The side bar is hidden. Turn it on again in Settings.":
+    "側邊列已隱藏。可在設定中重新開啟。",
+  "Drag over what you want, or click for the whole screen. Esc cancels.":
+    "拖曳選取範圍，或按一下擷取整個螢幕。按 Esc 取消。",
+  "Screenshot copied and saved in Pictures.":
+    "螢幕截圖已拷貝並儲存到「圖片」資料夾。",
+  "Screenshot saved in Pictures.": "螢幕截圖已儲存到「圖片」資料夾。",
+  "Looking through your clips": "正在查看你的片段",
+  "Record your screen?": "要錄製螢幕嗎？",
+  "With the sound of this PC and your microphone. It saves to your Videos folder.":
+    "會同時錄下這部電腦的聲音和麥克風。影片會儲存到「影片」資料夾。",
+  "Drag this?": "要拖曳這個項目嗎？",
   "Copy a picture of your screen?": "要拷貝螢幕截圖嗎？",
   "It replaces what’s on your clipboard.": "它會取代剪貼簿中的內容。",
   "Type this?": "要輸入嗎？",

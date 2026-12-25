@@ -50,18 +50,33 @@ module.exports = async ({
   // The native voice engine reads these outside the archive.
   if (electronPlatformName === "win32")
     for (const file of [
-      "assets/voice/speaker.onnx",
       "node_modules/sherpa-onnx-win-x64/sherpa-onnx.node",
       "node_modules/sherpa-onnx-win-x64/onnxruntime.dll",
     ])
       if (!existsSync(join(root, "app.asar.unpacked", file)))
-        throw Error("Missing voice matching file: " + file);
+        throw Error("Missing voice engine file: " + file);
   for (const file of [
-    "/app/voice-id.js",
-    "/app/voice-worker.js",
-    "/app/owner-gate.js",
-    "/app/voice-setup.js",
     "/app/audio.js",
+    "/app/recorder.js",
+    "/app/recorder-preload.js",
+    "/app/recorder-view.js",
+    "/app/recorder.html",
+    "/app/recorder.css",
+    "/app/sidebar.js",
+    "/app/sidebar-preload.js",
+    "/app/sidebar-view.js",
+    "/app/sidebar.html",
+    "/app/sidebar.css",
+    "/app/snip.js",
+    "/app/clips.js",
+    "/app/clip-plan.js",
+    "/app/clips-preload.js",
+    "/app/clips-view.js",
+    "/app/clips.html",
+    "/app/snip-preload.js",
+    "/app/snip-view.js",
+    "/app/snip.html",
+    "/app/snip.css",
     "/app/mic-input.js",
     "/app/mic-check.js",
     "/app/bar-bounds.js",

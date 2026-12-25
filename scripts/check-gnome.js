@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
   await until(
     () =>
       (bar = BrowserWindow.getAllWindows().find(
-        (w) => w.webContents.getURL().endsWith("bar.html") && w.isVisible(),
+        (w) => w.webContents.getURL().endsWith("/bar.html") && w.isVisible(),
       )),
     "the command bar",
     10000,

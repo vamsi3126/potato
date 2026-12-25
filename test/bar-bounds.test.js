@@ -39,7 +39,7 @@ test("the bar never leaves a small display or takes a broken size", () => {
   const small = { x: 0, y: 22, width: 320, height: 514 };
   const bar = new BarBounds();
   const large = bar.place(small, null, { width: 352, height: 5000 });
-  assert.deepEqual(large, { x: 0, y: 22, width: 320, height: 490 });
+  assert.deepEqual(large, { x: 0, y: 22, width: 320, height: 514 });
   const tiny = bar.place(small, null, { width: 1, height: -5 });
   assert.equal(tiny.width, 180);
   assert.equal(tiny.height, 42);
@@ -122,14 +122,14 @@ test("a disconnected display resets the bar to the primary only when fully offsc
 test("the island's size stays within what fits", () => {
   const { fits, islandSize } = require("../app/bar-bounds");
   const { setOption } = require("../app/options");
-  const big = { width: 600, height: 200 };
+  const big = { width: 1536, height: 816 };
   assert.deepEqual(setOption({}, "island", big), { island: big });
   assert.deepEqual(islandSize(big), big);
   for (const wrong of [
     undefined,
     null,
     {},
-    { width: 601, height: 101 },
+    { width: 269, height: 101 },
     { width: 300, height: 89 },
     { width: 300.5, height: 101 },
     { width: 300, height: 101, x: 1 },

@@ -830,47 +830,6 @@ dialog::backdrop {
 dialog[open] {
   animation: page 260ms var(--ease);
 }
-#teach {
-  width: 480px;
-  text-align: center;
-}
-#teachDots {
-  display: flex;
-  justify-content: center;
-  gap: 9px;
-  margin: 0 0 22px;
-  padding: 0;
-  list-style: none;
-}
-#teachDots li {
-  width: 9px;
-  height: 9px;
-  border: 1px solid var(--brass);
-  border-radius: 50%;
-  transition: width 200ms var(--ease);
-}
-#teachDots .now {
-  width: 26px;
-  border-radius: var(--pill);
-}
-#teachDots .done {
-  background: var(--brass);
-}
-#teachLine {
-  min-height: 74px;
-  margin: 20px 0 8px;
-  color: var(--ink);
-  font: calc(var(--lead) * 1.45) / 1.45 var(--title);
-}
-#teachText {
-  color: var(--muted);
-}
-#teach meter {
-  width: 100%;
-}
-#teach .buttons {
-  justify-content: center;
-}
 #toast {
   position: fixed;
   bottom: 72px;

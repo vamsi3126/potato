@@ -1342,26 +1342,32 @@ class Gemini {
         )
       )
         return decline("Which window should I move, and to which side?");
-      if (!/^Unsupported (app|shortcut|window target)$/.test(error.message))
-        throw error;
+      if (!error.badStep) throw error;
       if (error.message === "Unsupported window target")
         return decline(
           "Which window should I use? Bring it to the front and say ‘this window’.",
         );
       // Reject the whole group before input. Give the model one chance to
       // pick a visible control or clarify, without disconnecting the mic.
+      const known = /^Unsupported (app|shortcut)$/.test(error.message);
       if (turn.rejectedTool)
         return decline(
-          error.message === "Unsupported app"
-            ? "What is the app called in the Start menu?"
-            : "Which button or menu should I use?",
+          {
+            "Unsupported app": "What is the app called in the Start menu?",
+            "Unsupported shortcut": "Which button or menu should I use?",
+            "Invalid window name": "Which window should I switch to?",
+          }[error.message] ||
+            "I couldn’t work out that step. What should I do?",
         );
       turn.rejectedTool = true;
       turn.rounds += calls.length;
       turn.toolTurn = this.direct;
       for (const id of ids) this.seen.add(id);
-      const output =
-        "No input was sent. Use the exact supported app name or click the matching visible control instead. Do not use Run or type shell commands. If the target is ambiguous, ask one short question.";
+      const output = known
+        ? "No input was sent. Use the exact supported app name or click the matching visible control instead. Do not use Run or type shell commands. If the target is ambiguous, ask one short question."
+        : "No input was sent, because a step was wrong: " +
+          error.message +
+          ". Look at the screenshot, correct that step and send the steps again. For focus put words from the window's title in text. If something is unclear, ask one short question.";
       const results = calls.map((c) => ({
         id: c.id,
         name: c.name,
@@ -1396,10 +1402,10 @@ class Gemini {
           ) &&
           !(windowOp && ["click", "press", "move"].includes(first.action))
         )
-          throw Error("Action did not match the spoken command.");
+          return decline("I didn’t get that right. Can you say it again?");
         batches[0] = validate([turn.builtin]);
       } else if (!["label", "box"].includes(first.action)) {
-        throw Error("A pointing request can only draw a marker.");
+        return decline("I didn’t find that. What should I point at?");
       } else batches[0] = [first];
     }
     // Live providers can retry an action with a new call ID before the

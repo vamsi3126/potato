@@ -12,7 +12,10 @@ const {
   safeStorage,
   clipboard,
   ClipboardItem,
+  Menu,
+  protocol,
   nativeImage,
+  powerSaveBlocker,
   shell,
 } = require("electron");
 // The request must survive failed session detection. Exit before registering
@@ -94,7 +97,13 @@ const {
 } = require("./providers");
 const { setOption } = require("./options");
 const { checkKey, inspectServer } = require("./connections");
-const { connectReply, trouble, unanswered, unsure } = require("./trouble");
+const {
+  connectReply,
+  trouble,
+  unanswered,
+  unsure,
+  kind: troubleKind,
+} = require("./trouble");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
 const { watchDoubleSpace } = require("./double-space");
@@ -109,7 +118,7 @@ const { Updates } = require("./updates");
 const { permissions, requestMicrophone, OldAccess } = require("./permissions");
 const {
   compact,
-  island: islandLimits,
+  islandLimits,
   islandSize,
   BarBounds,
 } = require("./bar-bounds");
@@ -172,6 +181,7 @@ const {
   layoutWindow,
   windowTarget,
   apps: windowApps,
+  dragToEdge,
 } = require("./window-control");
 const { Layouts, layoutArea } = require("./layout");
 const { StopKey } = require("./stop-key");
@@ -217,6 +227,256 @@ function showPlan(value) {
 const layouts = new Layouts();
 const { TaskFiles, windowsChooser, gmailURL } = require("./task-files");
 const taskFiles = new TaskFiles((name) => app.getPath(name));
+const { Recorder } = require("./recorder");
+const { Sidebar } = require("./sidebar");
+const { Snip } = require("./snip");
+const { Clips, scheme: clipScheme } = require("./clips");
+const recorder = new Recorder({
+  ipc: ipcMain,
+  folder: () => app.getPath("videos"),
+  open: ({ width, height }) => {
+    const { workArea } = screen.getPrimaryDisplay();
+    const win = new BrowserWindow({
+      width,
+      height,
+      x: workArea.x + workArea.width - width - 16,
+      y: workArea.y + 16,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      maximizable: false,
+      hasShadow: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      show: false,
+      title: "Potato is recording",
+      webPreferences: {
+        preload: path.join(__dirname, "recorder-preload.js"),
+        sandbox: true,
+        contextIsolation: true,
+        backgroundThrottling: false,
+        autoplayPolicy: "no-user-gesture-required",
+      },
+    });
+    win.setAlwaysOnTop(true, "screen-saver");
+    // The timer is for the person. It isn't part of the video.
+    win.setContentProtection(true);
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    // Never take the keyboard from the app that is being recorded.
+    win.once("ready-to-show", () => win.showInactive());
+    win.loadFile(path.join(__dirname, "recorder.html"));
+    return win;
+  },
+  awake: () => {
+    const id = powerSaveBlocker.start("prevent-display-sleep");
+    return () => powerSaveBlocker.stop(id);
+  },
+  changed: () => sidebar.refresh(),
+  finished: ({ file, problem, note }) => {
+    const text = [
+      file ? "Recording saved in Videos: " + path.basename(file) : "",
+      problem,
+      note,
+    ]
+      .filter(Boolean)
+      .join(". ");
+    if (!text) return;
+    hub?.notify(problem && !file ? "error" : "step", text);
+    tell(text, file);
+  },
+});
+// The small bar in the corner, on Windows, whenever the big one is closed.
+const hasSidebar = () =>
+  process.platform === "win32" && config.sidebar?.off !== true;
+function smallWindow(file, bounds, options) {
+  const win = new BrowserWindow({
+    ...bounds,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    hasShadow: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    title: "Potato",
+    ...options,
+    webPreferences: {
+      preload: path.join(__dirname, file + "-preload.js"),
+      sandbox: true,
+      contextIsolation: true,
+    },
+  });
+  win.setContentProtection(true);
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.loadFile(path.join(__dirname, file + ".html"));
+  return win;
+}
+const sidebar = new Sidebar({
+  ipc: ipcMain,
+  open: (bounds) => {
+    // Without a focus of its own, the app in front keeps the keyboard.
+    const win = smallWindow("sidebar", bounds, { focusable: false });
+    win.setAlwaysOnTop(true, "floating");
+    return win;
+  },
+  area: () => screen.getPrimaryDisplay().workArea,
+  wanted: () =>
+    hasSidebar() &&
+    !!config.onboarded &&
+    !!bar &&
+    !bar.isDestroyed() &&
+    !bar.isVisible() &&
+    !visibility?.parked &&
+    !snip.active,
+  load: () => config.sidebar,
+  save: (place) => write({ ...config, sidebar: place }),
+  recording: () => recorder.since,
+  labels: () => ({
+    potato: tr("Open Potato"),
+    video: tr("Record video"),
+    stop: tr("Stop recording"),
+    shot: tr("Screenshot"),
+  }),
+  press: (name) => {
+    if (name === "potato") return void open();
+    (name === "video" ? toggleRecording() : takeSnip()).catch((error) =>
+      tell(error.message),
+    );
+  },
+  menu: (win) =>
+    Menu.buildFromTemplate([
+      { label: tr("Open Potato"), click: () => open() },
+      {
+        label: tr("Hide side bar"),
+        click: () => {
+          setSidebar(false);
+          tell(tr("The side bar is hidden. Turn it on again in Settings."));
+        },
+      },
+    ]).popup({ window: win }),
+});
+function setSidebar(on) {
+  const { off: _, ...place } = config.sidebar || {};
+  write({ ...config, sidebar: on ? place : { ...place, off: true } });
+  sidebar.sync();
+  hub?.notify("sync");
+}
+// A short note from Windows, with the file it is about.
+function tell(body, file) {
+  if (!Notification.isSupported()) return;
+  const notice = new Notification({ title: "Potato", body });
+  if (file) notice.on("click", () => shell.showItemInFolder(file));
+  notice.show();
+}
+const clips = new Clips({
+  ipc: ipcMain,
+  folder: (name) => app.getPath(name),
+  explorer: () => explorer.ask({ op: "list" }, guard.signal),
+  open: () => {
+    // A session of its own: only this page can read clip addresses.
+    const own = session.fromPartition("potato-clips");
+    if (!own.protocol.isProtocolHandled("clip"))
+      own.protocol.handle("clip", (request) => clips.respond(request));
+    const win = new BrowserWindow({
+      show: false,
+      skipTaskbar: true,
+      webPreferences: {
+        preload: path.join(__dirname, "clips-preload.js"),
+        session: own,
+        sandbox: true,
+        contextIsolation: true,
+        backgroundThrottling: false,
+      },
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    win.loadFile(path.join(__dirname, "clips.html"));
+    return win;
+  },
+});
+async function studyClips(step) {
+  const token = epoch;
+  // Looking through many clips takes a while.
+  live?.typingPause?.(180000);
+  status(tr("Looking through your clips"));
+  const result = await clips.look(step.text, guard.signal);
+  if (token !== epoch) throw Error("Cancelled");
+  return result;
+}
+async function toggleRecording() {
+  if (recorder.active) await recorder.stop();
+  else await recorder.start({ microphone: config.micDevice });
+}
+const snip = new Snip({
+  ipc: ipcMain,
+  open: ({ bounds }) => {
+    const win = smallWindow("snip", bounds, {
+      transparent: false,
+      enableLargerThanScreen: true,
+    });
+    win.setAlwaysOnTop(true, "screen-saver");
+    win.setBounds(bounds);
+    return win;
+  },
+  grab: async ({ id, size, scaleFactor }) => {
+    const sources = await desktopCapturer.getSources({
+      types: ["screen"],
+      thumbnailSize: {
+        width: Math.round(size.width * scaleFactor),
+        height: Math.round(size.height * scaleFactor),
+      },
+    });
+    return (
+      sources.find((s) => s.display_id === String(id)) ||
+      (sources.length === 1 ? sources[0] : null)
+    )?.thumbnail;
+  },
+});
+// The person chooses a part, or clicks for the whole screen.
+async function takeSnip() {
+  let image;
+  try {
+    image = await snip.choose(
+      screen.getPrimaryDisplay(),
+      tr(
+        "Drag over what you want, or click for the whole screen. Esc cancels.",
+      ),
+    );
+  } finally {
+    sidebar.soon();
+  }
+  if (!image) return;
+  const data = image.toDataURL();
+  const { signal } = new AbortController();
+  await taskFiles.save(data, undefined, signal);
+  const { file } = taskFiles.current;
+  lastPicture = { file, mime: "image/png" };
+  const copied = await copyPicture(data).then(
+    () => true,
+    () => false,
+  );
+  rememberAction("Saved a screenshot as " + path.basename(file));
+  tell(
+    copied
+      ? tr("Screenshot copied and saved in Pictures.")
+      : tr("Screenshot saved in Pictures."),
+    file,
+  );
+}
+async function stopRecording() {
+  if (!recorder.active)
+    return "Nothing is being recorded right now, so there was nothing to stop.";
+  const { file, problem, note } = await recorder.stop();
+  if (!file) throw Error(problem || "The recording could not be saved");
+  rememberAction("Saved a screen recording as " + path.basename(file));
+  return ["Recording saved in Videos as " + path.basename(file), problem, note]
+    .filter(Boolean)
+    .join(". ");
+}
 // Files and folders in File Explorer, by their exact name.
 const { Files, fileAction, blindDelete, pick } = require("./files");
 const explorer = new Files();
@@ -287,6 +547,14 @@ async function clickFile(step) {
 }
 // The picture Potato made last, for "make it blue".
 let lastPicture;
+async function copyPicture(data) {
+  const prefix = "data:image/png;base64,";
+  if (!data.startsWith(prefix)) throw Error("Expected a PNG screenshot");
+  const image = new Blob([Buffer.from(data.slice(prefix.length), "base64")], {
+    type: "image/png",
+  });
+  await clipboard.write([new ClipboardItem({ "image/png": image })]);
+}
 async function drawPicture(step) {
   const token = epoch;
   const { signal } = guard;
@@ -948,7 +1216,9 @@ function settings() {
     cursorSize: cursorSize(),
     cursorSizes: dotSizes,
     island: islandSize(config.island),
-    islandSizes: islandLimits,
+    islandSizes: islandLimits(
+      screen.getDisplayMatching(bar.getBounds()).workArea,
+    ),
     version: app.getVersion(),
     packaged: app.isPackaged,
     automaticUpdates: config.automaticUpdates === true,
@@ -972,7 +1242,6 @@ function settings() {
       title: voice.title,
       detail: voice.detail,
     })),
-    owner: owner?.state(),
     slow: !!config.slow,
     reviewMode: reviewMode(),
     shareControls: sharesControls(config, provider()),
@@ -1050,22 +1319,6 @@ handle("openLink", (address) => {
   return shell.openExternal(url.href);
 });
 handle("openSetup", (step) => setup.open(step));
-// Learning a voice happens in the main window, which has the lines to read.
-handle("ownerVoice", (action) => {
-  if (!owner?.supported || !hub) throw Error("Voice matching isn’t available.");
-  if (action === "teach") {
-    stop();
-    hub.show();
-    hub.notify("teach");
-  } else if (action === "on" || action === "off") {
-    stop();
-    owner.set(action === "on");
-    // The listener starts again with or without the sound of each phrase.
-    hub.halt();
-  } else throw Error("Choose on or off.");
-  refreshSettings();
-  return settings();
-});
 // Setup reports where it is. Once somebody reaches the practice, Potato is
 // ready to use, so closing the window there doesn't start it over next time.
 const onboard = (next) => ({
@@ -1915,6 +2168,7 @@ function doing({ action, text }) {
       scroll: "Scrolling",
       copy_region: "Taking a screenshot",
       record: "Recording",
+      drag: "Dragging",
     }[action] || "Working",
   );
 }
@@ -2797,6 +3051,7 @@ async function performSingle(task) {
 }
 async function act(steps, localOnly = false, expectedWindow) {
   validate(steps);
+  if (steps[0].action === "stop_recording") return stopRecording();
   if (!steps.every((s) => ["label", "line", "box", "wait"].includes(s.action)))
     acted = true;
   return runBatch(steps, localOnly, undefined, expectedWindow);
@@ -3171,7 +3426,9 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
           }
         }
       }
-      const pointerInput = a.includes("click") || a === "scroll";
+      const pointerInput =
+        a.includes("click") || a === "scroll" || a === "drag";
+      if (pointerInput) sidebar.aside();
       const scopedWheel =
         a === "scroll" && process.platform === "win32" && !!driver.scrollPoint;
       const wheelWindow = scopedWheel && driver.active();
@@ -3434,7 +3691,11 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         taskFiles.current = null;
         if (visibility.park()) await delay(80);
         await check();
-        const image = await media("crop", { x: 0, y: 0, w: 1000, h: 1000 });
+        const part = s.w != null;
+        const image = await media(
+          "crop",
+          part ? s : { x: 0, y: 0, w: 1000, h: 1000 },
+        );
         await check();
         let directory;
         if (s.text === "choose") {
@@ -3448,8 +3709,15 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
           await check(true);
         }
         const file = await taskFiles.save(image, s.text, signal, directory);
+        // A snap of one thing is ready to paste, and to change by asking.
+        if (part) {
+          await copyPicture(image).catch(() => {});
+          lastPicture = { file: taskFiles.current.file, mime: "image/png" };
+        }
         result =
-          "Screenshot saved in " +
+          (part
+            ? "That part of the screen was copied and saved in "
+            : "Screenshot saved in ") +
           (directory ? "chosen folder" : s.text || "Pictures/Potato") +
           ": " +
           file;
@@ -3533,16 +3801,22 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
       if (a === "copy_region") {
         const data = await media("crop", s);
         await check();
-        const prefix = "data:image/png;base64,";
-        if (!data.startsWith(prefix)) throw Error("Expected a PNG screenshot");
-        const image = new Blob(
-          [Buffer.from(data.slice(prefix.length), "base64")],
-          {
-            type: "image/png",
-          },
-        );
-        await clipboard.write([new ClipboardItem({ "image/png": image })]);
+        await copyPicture(data);
         result = localOnly ? tr("Screenshot copied") : "Screenshot copied";
+        continue;
+      }
+      if (a === "record" && process.platform === "win32") {
+        await recorder.start({
+          seconds: s.seconds,
+          microphone: config.micDevice,
+        });
+        if (token !== epoch) return;
+        result = s.seconds
+          ? "Recording the screen with sound for " +
+            s.seconds +
+            " seconds. It stops by itself."
+          : "Recording the screen with sound. It goes on until you say “stop recording” or press Stop at the top right.";
+        rememberAction("Started a screen recording");
         continue;
       }
       if (a === "record") {
@@ -3952,6 +4226,60 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         if (process.platform === "win32")
           alignWindowsPointer(last, observed, pointer, driver.move, mode);
       }
+      if (a === "drag") {
+        const window = driver.active();
+        if (
+          guard.observation?.window &&
+          guard.activeWindow() !== guard.observation.window
+        )
+          throw new Changed();
+        const end = {
+          x:
+            bounds.x +
+            Math.min(
+              bounds.width - 1,
+              Math.round((s.to_x * bounds.width) / 1000),
+            ),
+          y:
+            bounds.y +
+            Math.min(
+              bounds.height - 1,
+              Math.round((s.to_y * bounds.height) / 1000),
+            ),
+        };
+        if (visibility.park(end)) await delay(35);
+        const from = screen.dipToScreenPoint(last),
+          to = screen.dipToScreenPoint(end);
+        // Dropping something on another app could send or move it.
+        if (
+          !window ||
+          driver.pointerWindow(from) !== window ||
+          driver.pointerWindow(to) !== window
+        )
+          throw Object.assign(Error("Paused · Drag inside one window."), {
+            recover:
+              "Nothing was dragged: both ends must be inside the window in front. Look at the new screenshot and choose both points there.",
+          });
+        inputSent = true;
+        const dragged = await dragToEdge({
+          from,
+          to,
+          steps: 28,
+          check,
+          move: (p) => {
+            driver.move(p);
+            last = pointer.getCursorScreenPoint();
+          },
+          button: driver.button,
+          canStart: () => !driver.pressing(),
+          stillActive: () => driver.active() === window,
+        });
+        if (!dragged) throw Error("Paused · You took control");
+        await delay(120);
+        await verify();
+        if (guard.unverified) break;
+        continue;
+      }
       if (a.includes("click")) {
         if (!localOnly || before.frame) {
           const clickPoint =
@@ -4198,6 +4526,32 @@ function stoppedByPerson(error) {
 }
 const fixItYourself =
   " Look at the new screenshot. Check the target, wait for loading if needed and fix it another way using a visible control. Do not ask the user to approve a routine retry. If the target is ambiguous or progress is still blocked, ask one specific question. Never repeat an action whose outcome is uncertain.";
+const askWhatNext =
+  " Look at the new screenshot, but send no more actions for now. In one short sentence, in the user's language, say what did not work and ask what they want to do. Never read out this message.";
+// Hands-free, a request the desktop couldn't carry out (an unknown app, a bad
+// step) goes back to the model to correct. In any other spoken conversation the
+// model says what failed and asks. Stopping it, or a problem with its own way
+// back, such as a permission, still ends the task.
+function afterFailure(error) {
+  const handsFree = reviewMode() === "never";
+  const message = String(error?.message || "Unknown error");
+  if (
+    (!handsFree && (!voice || troubleKind(message, provider()) !== "other")) ||
+    guard.signal.aborted ||
+    stoppedByPerson(error) ||
+    /^Paused · Another action/.test(message)
+  )
+    return null;
+  stepNote(
+    handsFree ? "Something went wrong · fixing it" : "That step didn’t work",
+  );
+  return (
+    "That request did not work: " +
+    message.replace(/^Paused · /, "").slice(0, 400) +
+    "." +
+    (handsFree ? fixItYourself : askWhatNext)
+  );
+}
 // Hands-free: a step that failed goes back to the model with the reason, so
 // it can correct itself instead of the person getting a pause to click.
 function failedStep(step, error) {
@@ -4450,6 +4804,7 @@ function connect(voiceSession = false) {
         if (steps[0].action === "create_image")
           return await drawPicture(steps[0]);
         if (steps[0].action === "files") return await workOnFiles(steps[0]);
+        if (steps[0].action === "clips") return await studyClips(steps[0]);
         const real = steps.filter((s) => s.action !== "wait");
         const onFile = !localOnly && (await clickFile(real[0]));
         if (token !== epoch) throw Error("Cancelled");
@@ -4493,25 +4848,9 @@ function connect(voiceSession = false) {
           attempts.unknown = true;
         return output;
       } catch (error) {
-        // Hands-free: a request the desktop couldn't carry out (an unknown
-        // app, a bad step) goes back to the model to correct, not to a pause.
-        if (
-          reviewMode() !== "never" ||
-          token !== epoch ||
-          guard.signal.aborted ||
-          stoppedByPerson(error) ||
-          /^Paused · Another action/.test(String(error?.message ?? ""))
-        )
-          throw error;
-        stepNote("Something went wrong · fixing it");
-        return (
-          "That request did not work: " +
-          String(error?.message || "Unknown error")
-            .replace(/^Paused · /, "")
-            .slice(0, 400) +
-          "." +
-          fixItYourself
-        );
+        const report = token === epoch && afterFailure(error);
+        if (!report) throw error;
+        return report;
       }
     },
     // What the answer says wrongly about the video on the screen.
@@ -4671,42 +5010,8 @@ ipcMain.on("hide", (event) => {
 });
 // Only the bar's microphone speaks to the AI.
 const { loudness } = require("./wave");
-const { VoiceId } = require("./voice-id");
 const { voices, chosen: chosenVoice } = require("./voices");
-const { OwnerGate } = require("./owner-gate");
 let lastMeter = 0;
-// Only the owner's voice gets past this, once Potato has learned it.
-let owner, gate, gated;
-let lastIgnored = 0;
-function dropGate() {
-  gate?.close();
-  gate = gated = null;
-}
-function hearOwner(bytes) {
-  const asking = reviewing();
-  // Words from before a question must not answer it, and the other way round.
-  if (!gate || gated.live !== live || gated.asking !== asking) {
-    dropGate();
-    const to = live;
-    gated = { live, asking };
-    gate = new OwnerGate({
-      rate: live?.rate || 24000,
-      matches: (pcm, rate, slack) => owner.matches(pcm, rate, slack),
-      send: (data) => {
-        if (!voice || muted || to !== live || asking !== reviewing()) return;
-        if (asking) answer?.audio(data);
-        else live?.audio(data);
-      },
-      ignored: () => {
-        if (performance.now() - lastIgnored < 4000) return;
-        lastIgnored = performance.now();
-        hub?.notify("ignored", "Ignored a voice that didn’t sound like you");
-        ui("ignored");
-      },
-    });
-  }
-  gate.push(bytes);
-}
 ipcMain.on("audio", (event, bytes) => {
   if (!bar || bar.isDestroyed() || event.sender !== bar.webContents) return;
   if (setup?.trial) return setup.audio(bytes);
@@ -4722,7 +5027,6 @@ ipcMain.on("audio", (event, bytes) => {
     haptic();
   }
   if (muted) {
-    dropGate();
     // A second of silence lets the AI end a turn cut off mid-word. After
     // that nothing is sent until Potato is unmuted.
     if (!reviewing() && performance.now() - muted < 1000)
@@ -4741,8 +5045,6 @@ ipcMain.on("audio", (event, bytes) => {
   }
   // While a question is open, nothing said reaches the AI.
   if (!reviewing()) island?.level(bytes);
-  if (owner?.on) return hearOwner(bytes);
-  dropGate();
   if (reviewing()) answer?.audio(bytes);
   else live?.audio(bytes);
 });
@@ -4855,7 +5157,6 @@ async function startListening(requested, automatic) {
   }
   voice = true;
   muted = 0;
-  dropGate();
   // Started from the bar on a Mac with a notch: the island takes over now
   // the bar has handed the keyboard back.
   if (islandReady()) stepAside();
@@ -5433,7 +5734,10 @@ if (relaunch) {
   process.argv.includes("--stop")
 )
   app.quit();
-else
+else {
+  // The page that studies clips reads the chosen files through this. It has to
+  // be known before the app is ready.
+  protocol.registerSchemesAsPrivileged([clipScheme]);
   app.whenReady().then(() => {
     if (process.platform === "win32") void loadStoreApps();
     dotReady = true;
@@ -5504,6 +5808,20 @@ else
       };
     session.defaultSession.setDisplayMediaRequestHandler(
       async (req, callback) => {
+        if (!waylandOnly && recorder.owns(req.frame)) {
+          try {
+            const sources = await desktopCapturer.getSources({
+              types: ["screen"],
+              thumbnailSize: { width: 0, height: 0 },
+            });
+            const video =
+              sources.find((s) => s.display_id === String(primary().id)) ||
+              (sources.length === 1 ? sources[0] : null);
+            return callback(video ? { video, audio: "loopback" } : {});
+          } catch {
+            return callback({});
+          }
+        }
         if (waylandOnly || req.frame !== bar.webContents.mainFrame)
           return callback({});
         const token = epoch;
@@ -5552,6 +5870,10 @@ else
       acting: () => executing !== undefined && executing === epoch,
     });
     bar.on("moved", hang);
+    if (process.platform === "win32") {
+      bar.on("show", () => sidebar.sync());
+      bar.on("hide", () => sidebar.soon());
+    }
     if (waylandOnly)
       bar.on("blur", () => {
         previous = undefined;
@@ -5731,6 +6053,7 @@ else
       )
         stop(tr("Display changed. Ask again."));
       position();
+      sidebar.place();
     }
     screen.on("display-metrics-changed", displayChanged);
     screen.on("display-removed", displayChanged);
@@ -5746,14 +6069,13 @@ else
     const begin = () => {
       if (startedAtLogin && waylandOnly) return;
       if (!waylandOnly) {
-        owner = new VoiceId({
-          file: path.join(app.getPath("userData"), "potato-voice.enc"),
-          vault: safeStorage,
-          supported: process.platform === "win32",
-        });
-        owner.changed = refreshSettings;
+        // Voice matching was removed. Don't leave an old voiceprint behind.
+        fs.rm(
+          path.join(app.getPath("userData"), "potato-voice.enc"),
+          { force: true },
+          () => {},
+        );
         hub = potato.start({
-          owner,
           speech: () => voices[chosenVoice(config.outputVoice)].windows,
           hidden: startedAtLogin,
           trayOnly: process.platform === "win32" && config.show === "bar",
@@ -5787,6 +6109,8 @@ else
             }
             if (op === "smartMouse" && typeof value === "boolean")
               write({ ...config, smartMouse: value });
+            if (op === "sidebar" && typeof value === "boolean")
+              setSidebar(value);
             if (op === "rememberChats" && typeof value === "boolean") {
               memory.set(value);
               write({ ...config, rememberChats: value });
@@ -5877,6 +6201,7 @@ else
             spaceShortcuts: spaceShortcuts(),
             spaceSupported: !!driver.spaceKey,
             smartMouse: linux ? undefined : config.smartMouse !== false,
+            sidebar: process.platform === "win32" ? hasSidebar() : undefined,
             planProgress,
             studio: studio.snapshot(),
             rememberChats: memory.persist,
@@ -5941,17 +6266,22 @@ else
           await barLoaded;
           if (bar.isDestroyed() || visibility.parked || busy || reviewing())
             return;
-          if (!bar.isVisible()) bar.showInactive();
-          shortcutReady.then(() => {
-            if (
-              shortcut &&
-              !bar.isDestroyed() &&
-              bar.isVisible() &&
-              !voice &&
-              !busy
-            )
-              ui("barHint", labels(hotkey.extra || shortcut));
-          });
+          const hint = () =>
+            shortcutReady.then(() => {
+              if (
+                shortcut &&
+                !bar.isDestroyed() &&
+                bar.isVisible() &&
+                !voice &&
+                !busy
+              )
+                ui("barHint", labels(hotkey.extra || shortcut));
+            });
+          if (bar.isVisible()) return hint();
+          bar.once("show", hint);
+          // Potato starts small, in the corner, and opens from there.
+          if (sidebar.wanted()) return sidebar.sync();
+          bar.showInactive();
         };
         hub.window.once("ready-to-show", () => {
           if (!startedAtLogin) return revealBar();
@@ -5982,6 +6312,16 @@ else
       app.quit();
     });
   });
+}
+// Finish the video before Potato closes, also for an update.
+app.on("before-quit", (event) => {
+  if (!recorder.active) return;
+  event.preventDefault();
+  recorder
+    .stop()
+    .catch(() => {})
+    .then(() => app.quit());
+});
 app.on("will-quit", () => {
   tabReader?.stop();
   videoPlayer.stop();

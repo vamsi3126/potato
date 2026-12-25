@@ -93,8 +93,41 @@
 }
 #face,
 #face svg {
-  height: calc(var(--row) - 2px);
-  width: calc(var(--row) - 2px);
+  height: var(--face, calc(var(--row) - 2px));
+  width: var(--face, calc(var(--row) - 2px));
+}
+/* With a lot of room Potato stands in the middle, above what it says. */
+#bar.tall {
+  background: linear-gradient(var(--shade), var(--color-surface-solid) 130px)
+    var(--color-surface-solid);
+}
+.tall #top {
+  flex-direction: column;
+  gap: var(--space-5);
+  justify-content: center;
+}
+.tall #words {
+  flex: none;
+  line-height: 1.35;
+  max-height: 4.05em;
+  max-width: 90%;
+  text-align: center;
+  white-space: normal;
+}
+.tall #prompt {
+  flex: none;
+  text-align: center;
+  width: 90%;
+}
+.tall #wave {
+  flex: none;
+  height: 64px;
+  width: min(80%, 420px);
+}
+.tall #tools {
+  position: absolute;
+  right: 12px;
+  top: 12px;
 }
 /* Pull the corner to change how big the island is. */
 #bar.sizing {

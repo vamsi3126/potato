@@ -1,0 +1,62 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--color-text);
+  font: var(--size-label) var(--ui);
+  user-select: none;
+}
+main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: 48px;
+  margin: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-window);
+  background: var(--surface);
+  -webkit-app-region: drag;
+}
+#light {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-stop);
+  animation: blink 1.6s ease-in-out infinite;
+}
+#time {
+  font-variant-numeric: tabular-nums;
+}
+#sound {
+  flex: 1;
+  color: var(--color-text-3);
+  font-size: var(--size-system);
+}
+button {
+  height: 34px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-stop);
+  color: var(--color-surface-solid);
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+button:disabled {
+  opacity: 0.6;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #light {
+    animation: none;
+  }
+}

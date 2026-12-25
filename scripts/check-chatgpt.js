@@ -33,7 +33,7 @@ app
   .then(async () => {
     await wait(850);
     const bar = BrowserWindow.getAllWindows().find((w) =>
-      w.webContents.getURL().endsWith("bar.html"),
+      w.webContents.getURL().endsWith("/bar.html"),
     );
     const run = (code) => bar.webContents.executeJavaScript(code);
     const models = await run('sky.invoke("models")');

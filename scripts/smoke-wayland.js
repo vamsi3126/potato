@@ -63,7 +63,7 @@ app
   .then(async () => {
     for (let i = 0; i < 120; i++) {
       const bar = BrowserWindow.getAllWindows().find(
-        (w) => w.webContents.getURL().endsWith("bar.html") && w.isVisible(),
+        (w) => w.webContents.getURL().endsWith("/bar.html") && w.isVisible(),
       );
       if (bar) {
         const run = (js) => bar.webContents.executeJavaScript(js);

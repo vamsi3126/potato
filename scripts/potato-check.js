@@ -60,7 +60,7 @@ potato.start = (adapter) =>
 require("../app/main");
 const find = (tail) =>
   BrowserWindow.getAllWindows().find((w) =>
-    w.webContents.getURL().endsWith(tail),
+    w.webContents.getURL().endsWith("/" + tail),
   );
 async function until(fn) {
   for (let i = 0; i < 80; i++) {

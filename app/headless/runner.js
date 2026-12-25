@@ -13,6 +13,9 @@ const { createOpen } = require("./open");
 const unsupported = [
   "copy_region",
   "record",
+  "stop_recording",
+  "drag",
+  "clips",
   "recall",
   ...require("../task-files").fileActions,
   ...require("../window-control").operations,

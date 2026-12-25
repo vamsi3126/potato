@@ -153,6 +153,7 @@ async function dragToEdge({
   button,
   canStart,
   stillActive,
+  steps = 12,
   sleep = wait,
 }) {
   await check();
@@ -163,11 +164,11 @@ async function dragToEdge({
   if (!stillActive() || !canStart()) return false;
   try {
     button(true);
-    for (let i = 1; i <= 12; i++) {
+    for (let i = 1; i <= steps; i++) {
       await sleep(12);
       await check();
       if (!stillActive()) throw Error("Window changed while dragging.");
-      const t = i / 12;
+      const t = i / steps;
       move({
         x: Math.round(from.x + (to.x - from.x) * t),
         y: Math.round(from.y + (to.y - from.y) * t),

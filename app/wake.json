@@ -1,180 +1,115 @@
 {
- "wake": [
-  "hey potato",
-  "hi potato",
-  "hello potato",
-  "okay potato",
-  "ok potato"
- ],
- "sounds": [
-  "p ow t ey t ow",
-  "p aa t ey t ow",
-  "p ax t eh t ow",
-  "p ow t eh t ao",
-  "p aa t eh t ao",
-  "p ax d ey d ow"
- ],
- "decoys": [
-  "hey tomato",
-  "hey there",
-  "hey google",
-  "hey siri",
-  "hello there",
-  "okay google",
-  "potato",
-  "tomato",
-  "sweet potato",
-  "a potato",
-  "hey peter",
-  "hey potter",
-  "hey pat",
-  "hey patrick",
-  "hey pasta",
-  "hey party",
-  "hey partner",
-  "hey pretty",
-  "hey papa",
-  "hey baby",
-  "hey bottle",
-  "hey battery",
-  "hey photo",
-  "hey today",
-  "hey later",
-  "hey what about",
-  "hey see you",
-  "hello everyone",
-  "hello peter",
-  "hello patel",
-  "hi peter",
-  "hi everyone",
-  "okay but",
-  "okay let us",
-  "okay what about",
-  "okay today",
-  "today",
-  "tomorrow",
-  "put it to",
-  "but the",
-  "about the",
-  "hey pretty good",
-  "hey bettery",
-  "hey low battery",
-  "hey what are you",
-  "okay goggles",
-  "hi mom",
-  "hi ma",
-  "haan theek hai",
-  "theek hai",
-  "they put it",
-  "can you",
-  "please open the door",
-  "i put a lot"
- ],
- "commands": {
-  "open notepad": [
-   "open notepad",
-   "notepad kholo"
+  "wake": [
+    "hey potato",
+    "hi potato",
+    "hello potato",
+    "okay potato",
+    "ok potato"
   ],
-  "open calculator": [
-   "open calculator",
-   "calculator kholo",
-   "calculator khol do"
+  "sounds": [
+    "p ow t ey t ow",
+    "p aa t ey t ow",
+    "p ax t eh t ow",
+    "p ow t eh t ao",
+    "p aa t eh t ao",
+    "p ax d ey d ow"
   ],
-  "open youtube": [
-   "open youtube",
-   "youtube kholo",
-   "youtube khol do"
+  "decoys": [
+    "hey tomato",
+    "hey there",
+    "hey google",
+    "hey siri",
+    "hello there",
+    "okay google",
+    "potato",
+    "tomato",
+    "sweet potato",
+    "a potato",
+    "hey peter",
+    "hey potter",
+    "hey pat",
+    "hey patrick",
+    "hey pasta",
+    "hey party",
+    "hey partner",
+    "hey pretty",
+    "hey papa",
+    "hey baby",
+    "hey bottle",
+    "hey battery",
+    "hey photo",
+    "hey today",
+    "hey later",
+    "hey what about",
+    "hey see you",
+    "hello everyone",
+    "hello peter",
+    "hello patel",
+    "hi peter",
+    "hi everyone",
+    "okay but",
+    "okay let us",
+    "okay what about",
+    "okay today",
+    "today",
+    "tomorrow",
+    "put it to",
+    "but the",
+    "about the",
+    "hey pretty good",
+    "hey bettery",
+    "hey low battery",
+    "hey what are you",
+    "okay goggles",
+    "hi mom",
+    "hi ma",
+    "haan theek hai",
+    "theek hai",
+    "they put it",
+    "can you",
+    "please open the door",
+    "i put a lot"
   ],
-  "youtube search": [
-   "youtube search",
-   "search youtube",
-   "youtube search karo",
-   "youtube search kar do"
-  ],
-  "open chrome": [
-   "open chrome",
-   "chrome kholo"
-  ],
-  "scroll down": [
-   "scroll down",
-   "neeche karo"
-  ],
-  "scroll up": [
-   "scroll up",
-   "upar karo"
-  ],
-  "show numbers": [
-   "show numbers",
-   "numbers dikhao"
-  ],
-  "open settings": [
-   "open settings",
-   "settings kholo"
-  ],
-  "open file explorer": [
-   "open file explorer",
-   "open my files"
-  ],
-  "open edge": [
-   "open edge",
-   "open microsoft edge"
-  ],
-  "open word": [
-   "open word",
-   "open microsoft word"
-  ],
-  "open excel": [
-   "open excel"
-  ],
-  "open vs code": [
-   "open vs code",
-   "open visual studio code"
-  ],
-  "open whatsapp": [
-   "open whatsapp",
-   "whatsapp kholo"
-  ],
-  "open spotify": [
-   "open spotify",
-   "spotify kholo"
-  ],
-  "screenshot lo": [
-   "take a screenshot",
-   "screenshot lo"
-  ],
-  "show desktop": [
-   "show desktop",
-   "desktop dikhao"
-  ],
-  "minimize this window": [
-   "minimize this window",
-   "minimize window"
-  ],
-  "new tab": [
-   "new tab",
-   "open new tab",
-   "naya tab"
-  ],
-  "next tab": [
-   "next tab",
-   "agla tab"
-  ],
-  "go back": [
-   "go back"
-  ],
-  "help": [
-   "what can you do",
-   "help",
-   "tum kya kar sakte ho"
-  ],
-  "sleep": [
-   "go to sleep",
-   "sleep mode"
-  ],
-  "stop": [
-   "stop",
-   "stop listening",
-   "ruko"
-  ]
- }
+  "commands": {
+    "open notepad": ["open notepad", "notepad kholo"],
+    "open calculator": [
+      "open calculator",
+      "calculator kholo",
+      "calculator khol do"
+    ],
+    "open youtube": ["open youtube", "youtube kholo", "youtube khol do"],
+    "youtube search": [
+      "youtube search",
+      "search youtube",
+      "youtube search karo",
+      "youtube search kar do"
+    ],
+    "open chrome": ["open chrome", "chrome kholo"],
+    "scroll down": ["scroll down", "neeche karo"],
+    "scroll up": ["scroll up", "upar karo"],
+    "show numbers": ["show numbers", "numbers dikhao"],
+    "open settings": ["open settings", "settings kholo"],
+    "open file explorer": ["open file explorer", "open my files"],
+    "open edge": ["open edge", "open microsoft edge"],
+    "open word": ["open word", "open microsoft word"],
+    "open excel": ["open excel"],
+    "open vs code": ["open vs code", "open visual studio code"],
+    "open whatsapp": ["open whatsapp", "whatsapp kholo"],
+    "open spotify": ["open spotify", "spotify kholo"],
+    "screenshot lo": ["take a screenshot", "screenshot lo"],
+    "start recording": [
+      "start recording",
+      "record my screen",
+      "recording shuru karo"
+    ],
+    "stop recording": ["stop recording", "recording band karo"],
+    "show desktop": ["show desktop", "desktop dikhao"],
+    "minimize this window": ["minimize this window", "minimize window"],
+    "new tab": ["new tab", "open new tab", "naya tab"],
+    "next tab": ["next tab", "agla tab"],
+    "go back": ["go back"],
+    "help": ["what can you do", "help", "tum kya kar sakte ho"],
+    "sleep": ["go to sleep", "sleep mode"],
+    "stop": ["stop", "stop listening", "ruko"]
+  }
 }

@@ -12,14 +12,32 @@
   <body>
     <header>
       <div class="name">
-      <button id="back" type="button" title="Back (Alt + Left)" aria-label="Back" hidden><i data-icon="back"></i></button>
-      <strong><svg class="face" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C22 2 27 7 28.500 13.500C30 21 26.500 30 17.500 30C8 30 2.500 25 3.500 17C4.200 9 8.500 2 16 2ZM12 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM20.500 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM11 20.500q5.200 5.500 10.500 0l-1.200-1.200q-4 4-8.100 0Z" /></svg>Potato</strong>
+        <button
+          id="back"
+          type="button"
+          title="Back (Alt + Left)"
+          aria-label="Back"
+          hidden
+        >
+          <i data-icon="back"></i>
+        </button>
+        <strong
+          ><svg class="face" viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M16 2C22 2 27 7 28.500 13.500C30 21 26.500 30 17.500 30C8 30 2.500 25 3.500 17C4.200 9 8.500 2 16 2ZM12 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM20.500 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM11 20.500q5.200 5.500 10.500 0l-1.200-1.200q-4 4-8.100 0Z"
+            /></svg
+          >Potato</strong
+        >
       </div>
       <nav>
-        <button data-tab="home" class="selected"><i data-icon="home"></i>Home</button>
+        <button data-tab="home" class="selected">
+          <i data-icon="home"></i>Home
+        </button>
         <button data-tab="voice"><i data-icon="mic"></i>Voice</button>
         <button data-tab="models"><i data-icon="link"></i>Connections</button>
-        <button data-tab="tasks"><i data-icon="tasks"></i>Tasks <span id="taskCount" hidden></span></button>
+        <button data-tab="tasks">
+          <i data-icon="tasks"></i>Tasks <span id="taskCount" hidden></span>
+        </button>
         <button data-tab="history"><i data-icon="clock"></i>Activity</button>
       </nav>
       <div class="tools">
@@ -60,7 +78,13 @@
     <main>
       <section id="home">
         <div class="center">
-          <button type="button" id="mic" data-op="voice" title="Use microphone" aria-label="Talk to Potato">
+          <button
+            type="button"
+            id="mic"
+            data-op="voice"
+            title="Use microphone"
+            aria-label="Talk to Potato"
+          >
             <svg class="ring" viewBox="0 0 236 236" aria-hidden="true">
               <circle class="minor" cx="118" cy="118" r="110" pathLength="60" />
               <circle class="major" cx="118" cy="118" r="108" pathLength="12" />
@@ -68,7 +92,11 @@
             </svg>
             <span class="disc">
               <svg class="potatoMic" viewBox="0 0 96 96" aria-hidden="true">
-                <path class="head" transform="translate(19.500 1) scale(1.780)" d="M16 2C22 2 27 7 28.500 13.500C30 21 26.500 30 17.500 30C8 30 2.500 25 3.500 17C4.200 9 8.500 2 16 2ZM12 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM20.500 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM11 20.500q5.200 5.500 10.500 0l-1.200-1.200q-4 4-8.100 0Z" />
+                <path
+                  class="head"
+                  transform="translate(19.500 1) scale(1.780)"
+                  d="M16 2C22 2 27 7 28.500 13.500C30 21 26.500 30 17.500 30C8 30 2.500 25 3.500 17C4.200 9 8.500 2 16 2ZM12 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM20.500 13a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM11 20.500q5.200 5.500 10.500 0l-1.200-1.200q-4 4-8.100 0Z"
+                />
                 <path d="M15 38a33 33 0 0 0 66 0M48 71v16M32 88h32" />
               </svg>
             </span>
@@ -77,14 +105,31 @@
           <h1 id="state">What shall we do today?</h1>
           <p id="hint">Speak naturally or type a task.</p>
           <div id="taskPlan" hidden role="status" aria-live="polite">
-            <div><strong id="planIndex"></strong><span id="planAction"></span></div>
-            <progress id="planBar" aria-label="Steps complete" value="0" max="1"></progress>
+            <div>
+              <strong id="planIndex"></strong><span id="planAction"></span>
+            </div>
+            <progress
+              id="planBar"
+              aria-label="Steps complete"
+              value="0"
+              max="1"
+            ></progress>
           </div>
           <form>
-            <input id="prompt" placeholder="Tell Potato what to do…" aria-label="Command" maxlength="5000" autocomplete="off" />
-            <button id="send" title="Send" aria-label="Send"><i data-icon="arrow"></i></button>
+            <input
+              id="prompt"
+              placeholder="Tell Potato what to do…"
+              aria-label="Command"
+              maxlength="5000"
+              autocomplete="off"
+            />
+            <button id="send" title="Send" aria-label="Send">
+              <i data-icon="arrow"></i>
+            </button>
           </form>
-          <button class="wake" data-start data-windows>Enable “Hey Potato”</button>
+          <button class="wake" data-start data-windows>
+            Enable “Hey Potato”
+          </button>
         </div>
       </section>
       <section id="voice" hidden>
@@ -96,9 +141,9 @@
             <h3>Hey Potato</h3>
             <p>
               Windows listens locally in English (US). Say “Hey Potato” or “Hi
-              Potato”. A soft chime means Potato heard you. With AI voice, just talk
-              after the chime; Potato listens for Hey Potato again when the session
-              ends.
+              Potato”. A soft chime means Potato heard you. With AI voice, just
+              talk after the chime; Potato listens for Hey Potato again when the
+              session ends.
             </p>
             <select id="mode" aria-label="Wake action">
               <option value="local">Local commands</option>
@@ -106,48 +151,50 @@
             </select>
             <p id="modeInfo"></p>
           </div>
-          <div class="act"><button class="primary" data-start>Enable “Hey Potato”</button></div>
-        </article>
-        <article id="ownerCard" hidden>
-          <i data-icon="shield"></i>
-          <div>
-            <h3><label for="ownerOnly">Only my voice</label></h3>
-            <p id="ownerInfo" role="status"></p>
-            <p>
-              Your voiceprint is encrypted on this PC. This isn’t a lock: a
-              recording of you, or a very similar voice, could still get through.
-            </p>
-            <div class="buttons">
-              <button id="ownerTeach">Teach Potato your voice</button>
-              <button id="ownerForget" hidden>Delete my voiceprint</button>
-            </div>
+          <div class="act">
+            <button class="primary" data-start>Enable “Hey Potato”</button>
           </div>
-          <div class="act"><input type="checkbox" id="ownerOnly" /></div>
         </article>
         <article>
           <i data-icon="mic"></i>
           <div>
             <h3>Microphone check</h3>
             <p>
-              Speak for a few seconds. This test runs locally without recording or
-              sending audio.
+              Speak for a few seconds. This test runs locally without recording
+              or sending audio.
             </p>
             <div class="micSource">
               <label for="micInput">Audio input</label>
-              <select id="micInput"><option value="">System default</option></select>
+              <select id="micInput">
+                <option value="">System default</option>
+              </select>
             </div>
-            <meter id="micLevel" min="0" max="100" value="0" hidden aria-label="Microphone level"></meter>
+            <meter
+              id="micLevel"
+              min="0"
+              max="100"
+              value="0"
+              hidden
+              aria-label="Microphone level"
+            ></meter>
             <p id="micResult" role="status"></p>
             <p data-windows>
               Live voice and the test use this input. Local dictation and “Hey
               Potato” use the Windows default.
             </p>
             <div class="buttons">
-              <button data-windows data-op="micPrivacy">Microphone privacy</button>
-              <button data-windows data-op="micSound">Windows sound settings</button>
+              <button data-windows data-op="micPrivacy">
+                Microphone privacy
+              </button>
+              <button data-windows data-op="micSound">
+                Windows sound settings
+              </button>
             </div>
             <div id="chatAudioOption" hidden>
-              <label class="line"><input type="checkbox" id="chatAudio" /> Use direct ChatGPT audio</label>
+              <label class="line"
+                ><input type="checkbox" id="chatAudio" /> Use direct ChatGPT
+                audio</label
+              >
               <p id="chatAudioHint"></p>
             </div>
           </div>
@@ -158,17 +205,29 @@
           <div>
             <h3><label for="smartMouse">Smart mouse</label></h3>
             <p>
-              Watch the pointer move to a named button. After a click, it returns
-              to where it started. Move the mouse to take over. Potato can also
-              check English labels at 2× zoom on this device. A match based only
-              on a screenshot requires confirmation.
+              Watch the pointer move to a named button. After a click, it
+              returns to where it started. Move the mouse to take over. Potato
+              can also check English labels at 2× zoom on this device. A match
+              based only on a screenshot requires confirmation.
             </p>
             <p>
-              Try “Move the mouse to Save”, then “Click it”. If two buttons match,
-              say “the right one” or “right wala”.
+              Try “Move the mouse to Save”, then “Click it”. If two buttons
+              match, say “the right one” or “right wala”.
             </p>
           </div>
           <div class="act"><input type="checkbox" id="smartMouse" /></div>
+        </article>
+        <article id="sidebarCard">
+          <i data-icon="float"></i>
+          <div>
+            <h3><label for="sidebar">Small side bar</label></h3>
+            <p>
+              While the big bar is closed, a small one stays at the edge of the
+              screen with Potato, video and screenshot. Pull its corner to
+              change its size, or hold it and move it.
+            </p>
+          </div>
+          <div class="act"><input type="checkbox" id="sidebar" /></div>
         </article>
         <article id="spaceCard">
           <i data-icon="float"></i>
@@ -176,9 +235,10 @@
             <h3><label for="spaceShortcuts">Use Space shortcuts</label></h3>
             <p id="macBarHint" hidden></p>
             <p>
-              Double-tap Space to start or stop Potato. A live voice session shares
-              your mic and screen. Tap once to mute or unmute the mic. Screen
-              sharing continues while muted. Space also reaches the active app.
+              Double-tap Space to start or stop Potato. A live voice session
+              shares your mic and screen. Tap once to mute or unmute the mic.
+              Screen sharing continues while muted. Space also reaches the
+              active app.
             </p>
           </div>
           <div class="act"><input type="checkbox" id="spaceShortcuts" /></div>
@@ -187,8 +247,15 @@
           <i data-icon="sound"></i>
           <div>
             <h3>Sounds and replies</h3>
-            <label class="line"><input type="checkbox" id="liveReplies" /> Play Gemini Live voice replies</label>
-            <label class="line"><input type="checkbox" id="sound" /> Play a soft chime when Potato starts or stops listening and finishes a quick action</label>
+            <label class="line"
+              ><input type="checkbox" id="liveReplies" /> Play Gemini Live voice
+              replies</label
+            >
+            <label class="line"
+              ><input type="checkbox" id="sound" /> Play a soft chime when
+              Potato starts or stops listening and finishes a quick
+              action</label
+            >
           </div>
         </article>
         <article data-windows>
@@ -212,14 +279,16 @@
             <h3>Local phrases</h3>
             <p>
               Open Chrome · Open Edge · Open Word · Open Excel · Open WhatsApp ·
-              Open Spotify · Open VS Code · Open calculator · Notepad kholo · Open
-              settings · Open file explorer · Take a screenshot · Show desktop ·
-              Minimize window · New tab · Next tab · Go back · Scroll down · Scroll
-              up · Show numbers · Open YouTube · YouTube search · What can you do?
+              Open Spotify · Open VS Code · Open calculator · Notepad kholo ·
+              Open settings · Open file explorer · Take a screenshot · Show
+              desktop · Minimize window · New tab · Next tab · Go back · Scroll
+              down · Scroll up · Show numbers · Open YouTube · YouTube search ·
+              What can you do?
             </p>
             <p>
-              “Go to sleep” returns to standby. “Stop” ends the current task and Potato keeps listening for its name.
-              Local recognition can mishear speech.
+              “Go to sleep” returns to standby. “Stop” ends the current task and
+              Potato keeps listening for its name. Local recognition can mishear
+              speech.
             </p>
           </div>
         </article>
@@ -245,7 +314,9 @@
               secure setup window and select a Live model for streaming.
             </p>
           </div>
-          <div class="act"><button class="primary" data-op="key">Add API key</button></div>
+          <div class="act">
+            <button class="primary" data-op="key">Add API key</button>
+          </div>
         </article>
         <article>
           <i data-icon="server"></i>
@@ -255,9 +326,13 @@
               Use an OpenAI-compatible vision server with /models and
               /chat/completions. Potato tests a sample picture first.
             </p>
-            <div class="buttons"><button id="copy">Copy Ollama URL</button></div>
+            <div class="buttons">
+              <button id="copy">Copy Ollama URL</button>
+            </div>
           </div>
-          <div class="act"><button data-op="server">Connect server</button></div>
+          <div class="act">
+            <button data-op="server">Connect server</button>
+          </div>
         </article>
         <h2>Your accounts</h2>
         <article id="accountsCard">
@@ -265,9 +340,10 @@
           <div>
             <h3>Email, calendar, files and code</h3>
             <p>
-              Open each one and sign in yourself, once, in Chrome. Then ask Potato
-              to check your email, add an event or change a file. It works on your
-              screen and asks before it sends anything, unless you chose Allow always.
+              Open each one and sign in yourself, once, in Chrome. Then ask
+              Potato to check your email, add an event or change a file. It
+              works on your screen and asks before it sends anything, unless you
+              chose Allow always.
             </p>
             <div class="buttons">
               <button data-account="gmail">Gmail</button>
@@ -278,7 +354,10 @@
               <button data-account="whatsapp">WhatsApp</button>
               <button data-account="linkedin">LinkedIn</button>
             </div>
-            <small>Potato never sees your passwords. While it works, your AI provider sees what is on the screen, including open emails.</small>
+            <small
+              >Potato never sees your passwords. While it works, your AI
+              provider sees what is on the screen, including open emails.</small
+            >
           </div>
         </article>
         <h2>Manage your keys</h2>
@@ -288,7 +367,10 @@
             <h3>Saved keys</h3>
             <p id="noKeys">No keys yet. Add one above.</p>
             <ul id="keys"></ul>
-            <small>Keys are encrypted on this computer. Show one only when nobody else can see your screen.</small>
+            <small
+              >Keys are encrypted on this computer. Show one only when nobody
+              else can see your screen.</small
+            >
           </div>
         </article>
         <h2>Permissions</h2>
@@ -297,11 +379,16 @@
           <div>
             <h3>Approvals and desktop control</h3>
             <p id="routineInfo">
-              Potato runs routine actions directly. A screenshot-only match still
-              asks for confirmation. Press Delete to stop.
+              Potato runs routine actions directly. A screenshot-only match
+              still asks for confirmation. Press Delete to stop.
             </p>
-            <label class="line"><input type="checkbox" id="routine" /> Allow always</label>
-            <label class="line"><input type="checkbox" id="mousePause" /> Pause when I move the mouse</label>
+            <label class="line"
+              ><input type="checkbox" id="routine" /> Allow always</label
+            >
+            <label class="line"
+              ><input type="checkbox" id="mousePause" /> Pause when I move the
+              mouse</label
+            >
             <div class="buttons">
               <button id="chooseFile">Choose file</button>
               <button id="showFile" hidden>Show in folder</button>
@@ -309,17 +396,21 @@
             </div>
             <small id="taskFile" role="status"></small>
           </div>
-          <div class="act"><button id="review" data-op="ask">Approvals</button></div>
+          <div class="act">
+            <button id="review" data-op="ask">Approvals</button>
+          </div>
         </article>
         <article id="desktopCard">
           <i data-icon="screen"></i>
           <div>
-            <h3><label for="shareDesktop">Share desktop context with AI</label></h3>
+            <h3>
+              <label for="shareDesktop">Share desktop context with AI</label>
+            </h3>
             <p>
-              Include open window titles and up to 30 minutes of Potato actions with
-              supported AI requests. Titles can contain private information. Switching
-              this off clears recent desktop actions and stops sharing conversation
-              memory.
+              Include open window titles and up to 30 minutes of Potato actions
+              with supported AI requests. Titles can contain private
+              information. Switching this off clears recent desktop actions and
+              stops sharing conversation memory.
             </p>
           </div>
           <div class="act"><input type="checkbox" id="shareDesktop" /></div>
@@ -328,22 +419,25 @@
           <i data-icon="book"></i>
           <div>
             <h3>Conversation memory</h3>
-            <label class="line"><input type="checkbox" id="rememberChats" /> Remember after restart</label>
+            <label class="line"
+              ><input type="checkbox" id="rememberChats" /> Remember after
+              restart</label
+            >
             <p>
-              Potato keeps your last 2,000 requests and replies, encrypted on this
-              device. See them in Activity. Switched off, it clears them and keeps
-              new ones for 30 minutes only. Anything that looks like a password or
-              a card number is never kept.
+              Potato keeps your last 2,000 requests and replies, encrypted on
+              this device. See them in Activity. Switched off, it clears them
+              and keeps new ones for 30 minutes only. Anything that looks like a
+              password or a card number is never kept.
             </p>
             <p>
-              When you ask about something earlier, the chats that match are sent
-              to your AI with the question. With desktop sharing on, up to three
-              previous exchanges go with every supported request.
+              When you ask about something earlier, the chats that match are
+              sent to your AI with the question. With desktop sharing on, up to
+              three previous exchanges go with every supported request.
             </p>
             <p id="memoryInfo"></p>
             <p>
-              Clearing memory also removes saved preferences, suggested phrases and
-              routines. Remove research and reminders individually in Tasks.
+              Clearing memory also removes saved preferences, suggested phrases
+              and routines. Remove research and reminders individually in Tasks.
             </p>
           </div>
           <div class="act"><button id="forgetMemory">Clear memory</button></div>
@@ -441,7 +535,9 @@
       </section>
     </main>
     <footer>
-      <button id="barToggle" data-op="bar" aria-pressed="false">Island<span aria-hidden="true"></span></button>
+      <button id="barToggle" data-op="bar" aria-pressed="false">
+        Island<span aria-hidden="true"></span>
+      </button>
       <button data-tab="models" id="model">Local commands</button>
       <span id="privacy">Mic off</span>
       <span id="hands" hidden>Allow always</span>
@@ -455,21 +551,9 @@
       <button id="cancel">Cancel</button>
       <button class="primary" id="allow">Enable microphone</button>
     </dialog>
-    <dialog id="teach" aria-labelledby="teachTitle">
-      <ol id="teachDots"></ol>
-      <h2 id="teachTitle"></h2>
-      <p id="teachLine" hidden></p>
-      <p id="teachText" role="status"></p>
-      <meter id="teachLevel" min="0" max="100" value="0" hidden aria-label="Microphone level"></meter>
-      <div class="buttons">
-        <button id="teachLater"></button>
-        <button class="primary" id="teachNext"></button>
-      </div>
-    </dialog>
     <div id="toast" hidden role="status"></div>
     <script src="mic-input.js"></script>
     <script src="mic-check.js"></script>
     <script src="potato-view.js"></script>
-    <script src="voice-setup.js"></script>
   </body>
 </html>

@@ -269,6 +269,7 @@ function windows() {
         }
       });
     },
+    button: (down) => held.pointerInput(() => mouse(down ? 2 : 4, 0, 0, 0, 0)),
     scroll: (dy) => held.pointerInput(() => mouse(2048, 0, 0, -dy >>> 0, 0)),
     key: (code, down) => key(code, down),
     type(value) {

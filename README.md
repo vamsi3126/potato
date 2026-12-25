@@ -6,7 +6,7 @@ Say **"Hey Potato"** and control your Windows laptop by voice, in English, Hindi
 
 ## Download for Windows
 
-**[Download Potato-1.2.0-win-x64-Setup.exe](https://github.com/vamsi3126/potato/releases/latest/download/Potato-1.2.0-win-x64-Setup.exe)** (64-bit Windows)
+**[Download Potato-1.3.0-win-x64-Setup.exe](https://github.com/vamsi3126/potato/releases/latest/download/Potato-1.3.0-win-x64-Setup.exe)** (64-bit Windows)
 
 Open the file to install it. The installer isn't code-signed, so Windows may show "Windows protected your PC". The [release page](https://github.com/vamsi3126/potato/releases/latest) lists its SHA-256 checksum so you can check your download.
 
@@ -17,6 +17,10 @@ Potato is a desktop app, not a website: a web page can't open other apps, click 
 - Open apps, well-known websites and Windows Settings pages: "can you open YouTube for me", "open Bluetooth settings".
 - Use the right shortcut for the app in front: "open a private window" is Ctrl+Shift+N in Chrome and Ctrl+Shift+P in Firefox.
 - Control YouTube: volume, full screen, captions, next video.
+- Stay small in the corner: a side bar with Potato, a video button and a screenshot button. Click Potato to open the big bar. Pull the corner of either one to change its size.
+- Record the screen with its sound and your microphone until you stop it: "start recording", "stop recording". Videos are saved in Videos.
+- Take a screenshot of the whole screen, or drag over the part you want.
+- With an AI connected, edit videos and photos in the editor you use, such as CapCut, Premiere Pro, Photoshop or Google Vids. Potato measures your clips and music on this computer first, then cuts, colors and adds music on your screen.
 - With an AI connected, carry out other requests on your screen.
 
 ## Run from source
@@ -34,9 +38,8 @@ Build an installer into `dist/` with `npm run dist`.
 
 1. Click **Enable "Hey Potato"** on Home and allow the microphone. It stays on after a restart until you turn it off.
 2. Open **Connections > Add API key** to connect an AI. Without one, only the built-in commands work.
-3. Potato then asks you to read five short lines. After that it answers only your voice. Skip it, repeat it or turn it off under **Voice > Only my voice**.
-4. Choose how Potato sounds under **Settings > Voices**: a young lady, a boy, a cat or a senior man with an Indian accent. Gemini Live sounds best. Other AIs use the closest Windows voice.
-5. In **Settings**, turn on start at login if you want Potato ready when Windows starts (installed app only).
+3. Choose how Potato sounds under **Settings > Voices**: a young lady, a boy, a cat or a senior man with an Indian accent. Gemini Live sounds best. Other AIs use the closest Windows voice.
+4. In **Settings**, turn on start at login if you want Potato ready when Windows starts (installed app only).
 
 ## How "Hey Potato" behaves
 
@@ -69,7 +72,7 @@ Open Gmail, Google Calendar, Google Drive, Outlook, GitHub, WhatsApp or LinkedIn
 - Potato asks before it pays, sends, deletes or runs something. Change this under **Connections > Permissions**.
 - While an AI task runs, screenshots and your request go to the AI provider you chose. Voice goes there too with a live model. Close private windows first.
 - API keys are encrypted with Windows secure storage.
-- With **Only my voice** on, other voices are dropped on this PC before anything reaches the AI. It isn't a lock: a recording of you or a very similar voice could still get through. Very short words are the most likely to be ignored by mistake.
+- Potato answers anyone who says "Hey Potato" near the microphone, not only you.
 - There are no analytics. The installed app checks GitHub for new versions once a day and asks before it installs one.
 
 ## Tests

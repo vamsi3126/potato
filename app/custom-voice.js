@@ -7,7 +7,31 @@ const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { download, move } = require("./download");
-const { speechOnly } = require("./voice-id");
+
+// Keep the speech and drop the silence around it.
+function speechOnly(pcm, rate) {
+  const size = Math.round(rate / 50);
+  const blocks = Math.floor(pcm.length / size);
+  const levels = [];
+  for (let i = 0; i < blocks; i++) {
+    let power = 0;
+    for (let j = i * size; j < (i + 1) * size; j++) power += pcm[j] ** 2;
+    levels.push(Math.sqrt(power / size));
+  }
+  const loudest = [...levels].sort((a, b) => a - b)[Math.floor(blocks * 0.95)];
+  const floor = Math.max(100, (loudest || 0) * 0.12);
+  const voiced = levels.map((level) => level > floor);
+  const keep = voiced.map((_, i) =>
+    voiced.slice(Math.max(0, i - 3), i + 4).some(Boolean),
+  );
+  const samples = new Float32Array(keep.filter(Boolean).length * size);
+  let at = 0;
+  for (let i = 0; i < blocks; i++)
+    if (keep[i])
+      for (let j = i * size; j < (i + 1) * size; j++)
+        samples[at++] = pcm[j] / 32768;
+  return { samples, seconds: voiced.filter(Boolean).length / 50 };
+}
 
 const rate = 24000;
 const shortest = 20;

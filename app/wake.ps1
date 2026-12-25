@@ -1,4 +1,4 @@
-param([string]$TestFolder,[string]$Words,[switch]$Audio)
+param([string]$TestFolder,[string]$Words)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Speech
 $culture=[Globalization.CultureInfo]::GetCultureInfo('en-US')
@@ -54,12 +54,6 @@ function Get-Heard($r){
  # The name was clear but the rest was not: wake, and don't guess the command.
  if($wake -and $words[0].Confidence -ge 0.8 -and $words[1].Confidence -ge 0.8){return "HEARD $wake"}
 }
-# The sound of a phrase, so Potato can check whose voice it was.
-function Get-Clip($r){
- if(!$Audio -or !$r.Audio){return ''}
- $memory=[IO.MemoryStream]::new()
- try{$r.Audio.WriteToWaveStream($memory);"`t"+[Convert]::ToBase64String($memory.ToArray())}finally{$memory.Dispose()}
-}
 # Listen without a break. Asking again and again leaves gaps between phrases.
 $null=Register-ObjectEvent $engine SpeechRecognized -SourceIdentifier heard
 $null=Register-ObjectEvent $engine RecognizeCompleted -SourceIdentifier ended
@@ -78,7 +72,7 @@ try {
   foreach($file in Get-ChildItem $TestFolder -Filter *.wav | Sort-Object Name){
    $engine.SetInputToWaveFile($file.FullName)
    $script:lines=@()
-   Start-Listening {param($r) $script:lines+="$(Get-Heard $r)$(Get-Clip $r) {$($r.Text) $([math]::Round($r.Confidence,2)) @$([math]::Round($r.Audio.AudioPosition.TotalSeconds,1))}"}
+   Start-Listening {param($r) $script:lines+="$(Get-Heard $r) {$($r.Text) $([math]::Round($r.Confidence,2)) @$([math]::Round($r.Audio.AudioPosition.TotalSeconds,1))}"}
    [Console]::WriteLine($file.BaseName+"`t"+($script:lines -join ' ; '))
    $engine.SetInputToNull()
   }
@@ -86,7 +80,7 @@ try {
  }
  $engine.SetInputToDefaultAudioDevice()
  [Console]::WriteLine('READY')
- Start-Listening {param($r) $line=Get-Heard $r; if($line){[Console]::WriteLine($line+(Get-Clip $r))}}
+ Start-Listening {param($r) $line=Get-Heard $r; if($line){[Console]::WriteLine($line)}}
  # Only a lost microphone ends this. Potato starts the listener again.
  exit 1
 } finally {$engine.Dispose()}

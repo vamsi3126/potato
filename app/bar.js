@@ -50,12 +50,51 @@ let resting = { width: 300, height: 101 },
   sizingTimer;
 function setIsland({ width, height }) {
   resting = { width, height };
-  // Potato's row and the buttons share the height. Words grow with both.
+  shape();
+}
+// A big island would hide the app Potato works in, and leave no room for a
+// page below it. It folds to this for as long as that lasts.
+const folded = { width: 440, height: 160 };
+function islandNow() {
+  const opened = !measuring && (!$("sheet").hidden || !$("settings").hidden);
+  const small = opened || ["working", "recording", "paused"].includes(mode);
+  // On a smaller screen than it was made for, it fills that screen.
+  const { width, height } = prefs?.islandSizes || {};
+  return {
+    width: Math.min(
+      resting.width,
+      width?.most ?? Infinity,
+      small ? Math.max(folded.width, opened ? 600 : 0) : Infinity,
+    ),
+    height: Math.min(
+      resting.height,
+      height?.most ?? Infinity,
+      small ? folded.height : Infinity,
+    ),
+  };
+}
+let shaped = "";
+function shape() {
+  if (!prefs?.islandSizes) return;
+  const { width, height } = islandNow();
+  const key = width + " " + height;
+  if (key === shaped) return;
+  shaped = key;
+  // Potato's row and the buttons share the height. Words grow with both. The
+  // buttons stop at a size that is easy to hit, and Potato takes the rest.
   const more = (height - 101) / 2;
-  grown = Math.max(0, Math.min(more / 5, (width - 300) / 20));
-  panel.style.setProperty("--row", 44 + more + "px");
-  panel.style.setProperty("--key", 34 + more + "px");
+  const button = Math.min(84, 34 + more);
+  const row = height - 23 - button;
+  const tall = row > 150;
+  grown = Math.max(0, Math.min(more / 5, (width - 300) / 20, tall ? 28 : 20));
+  panel.classList.toggle("tall", tall);
+  panel.style.setProperty("--row", row + "px");
+  panel.style.setProperty("--key", button + "px");
   panel.style.setProperty("--grow", grown + "px");
+  panel.style.setProperty(
+    "--face",
+    Math.round(tall ? Math.min(260, row * 0.5, width * 0.5) : row - 2) + "px",
+  );
 }
 // Follow the hand at once, without the usual motion.
 function sizeTo(width, height) {
@@ -86,21 +125,23 @@ function boxOpen() {
   return !!input.value || (box ?? prefs?.platform !== "win32");
 }
 function wantedWidth() {
-  if (measuring) return resting.width;
+  shape();
+  const now = islandNow();
+  if (measuring) return now.width;
   if (!$("sheet").hidden || !$("settings").hidden)
-    return Math.max(352, resting.width);
+    return Math.max(352, now.width);
   if (mode === "idle" && (!hint || input.value))
-    return boxOpen() ? Math.max(380, resting.width) : resting.width;
+    return boxOpen() ? Math.max(380, now.width) : now.width;
   const style = getComputedStyle(input);
   measure.font = style.font || style.fontSize + " sans-serif";
   // Everything beside the words: Potato, the round buttons, the blocks.
   const extra =
     ({ idle: 158, listening: 233, paused: 90 }[mode] || (voice ? 165 : 125)) +
-    (resting.height - 101) / 2;
+    (now.height - 101) / 2;
   const words = Math.ceil(
     measure.measureText(said || hint).width * (1 + grown / 15),
   );
-  return Math.max(resting.width, Math.min(440, words + extra));
+  return Math.max(now.width, Math.min(440, words + extra));
 }
 function resize(width, height) {
   if (width === size.width && height === size.height) return;
@@ -940,19 +981,6 @@ sky.on("ui", async (name, data) => {
         refresh();
       }
       break;
-    case "ignored": {
-      // Words Potato kept from the AI. Say so where the person is looking.
-      if (!voice || mode !== "listening" || said || muted) break;
-      const note = (said = tr("I didn’t recognize your voice"));
-      announce(note);
-      refresh();
-      setTimeout(() => {
-        if (mode !== "listening" || said !== note) return;
-        said = "";
-        refresh();
-      }, 2500);
-      break;
-    }
     case "record":
       record(data);
       break;

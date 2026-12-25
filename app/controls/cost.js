@@ -160,6 +160,9 @@ const messengers =
   /mobilesms|whatsapp|telegram|signal|slack|discord|teams|messenger|wechat|xinwechat|line\b|kakao|viber|skype|zoom|lark|feishu|dingtalk/i;
 const mail = /apple\.mail|outlook|thunderbird|spark|airmail|olk(?:\.exe)?$/i;
 const files = /apple\.finder|^explorer(?:\.exe)?$/i;
+// Moving, trimming and removing on a timeline or canvas can be undone there.
+const editors =
+  /capcut|jianying|adobe premiere|premiere|photoshop|afterfx|after effects|audition|lightroom|illustrator|resolve|filmora|clipchamp|shotcut|kdenlive|openshot|vegas|movavi|camtasia|gimp|mspaint|paint/i;
 // A calculator's Delete and Clear keys only take back digits.
 const calculators = /apple\.calculator|^calculator(?:app)?(?:\.exe)?$/i;
 
@@ -182,6 +185,7 @@ function key(step, app, platform) {
   if (/\+enter$/.test(chord)) return "send";
   if (/(?:^|\+)(?:delete|backspace)$/.test(chord)) {
     if (chord === "backspace") return null;
+    if (chord === "shift+delete" && editors.test(app?.id || "")) return null;
     if (
       chord === "delete" &&
       (platform === "darwin" || (app && !files.test(app.id)))
@@ -215,6 +219,7 @@ function cost(step, { item, app, platform = process.platform } = {}) {
     // Nothing on this computer or in the request says what this click does.
     else if (!item && step.effect !== "none") found.push("unknown");
   }
+  if (action === "drag" && !editors.test(app?.id || "")) found.push("move");
   if (action === "press") found.push(key(step, app, platform));
   if (action === "type" && /[\r\n]/.test(step.text))
     found.push(submits(step, app));

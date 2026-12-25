@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'"
+    />
+    <title>Potato is recording</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="brand.css" />
+    <link rel="stylesheet" href="recorder.css" />
+  </head>
+  <body>
+    <main>
+      <i id="light" aria-hidden="true"></i>
+      <span id="time" role="timer">0:00</span>
+      <span id="sound"></span>
+      <button id="stop">Stop</button>
+    </main>
+    <script src="recorder-view.js"></script>
+  </body>
+</html>
